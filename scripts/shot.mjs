@@ -2,7 +2,7 @@
 /**
  * Headless QA driver (system Chrome via puppeteer-core): load a page, run actions, screenshot.
  *
- * node scripts/shot.mjs <url> <out.png> [--w 1440] [--h 900] [--dpr 1] [--wait 5000] [--full] [--verbose]
+ * node scripts/shot.mjs <url> <out.png> [--w 1440] [--h 900] [--dpr 1] [--wait 5000] [--full] [--transparent] [--verbose]
  *                       [--actions '<json array>']
  * Actions (run in order, after --wait):
  *   {"t":"wait","ms":1000}
@@ -104,6 +104,17 @@ try {
       case 'key':
         await page.keyboard.press(a.key);
         break;
+      case 'hold': {
+        // press, keep still for holdMs, then drag along the path and release
+        const pts = a.path;
+        await page.mouse.move(pts[0][0], pts[0][1]);
+        await page.mouse.down();
+        await sleep(a.holdMs ?? 450);
+        for (let i = 1; i < pts.length; i++) await page.mouse.move(pts[i][0], pts[i][1], { steps: 18 });
+        await sleep(120);
+        await page.mouse.up();
+        break;
+      }
       case 'eval': {
         const r = await page.evaluate(a.js);
         console.log('eval →', JSON.stringify(r)?.slice(0, 1500));
@@ -111,7 +122,7 @@ try {
       }
       case 'shot':
         fs.mkdirSync(path.dirname(path.resolve(a.path)), { recursive: true });
-        await page.screenshot({ path: a.path, fullPage: !!a.full });
+        await page.screenshot({ path: a.path, fullPage: !!a.full, omitBackground: !!a.transparent });
         console.log('shot →', a.path);
         break;
       case 'fps': {
@@ -137,7 +148,7 @@ try {
     }
   }
 
-  await page.screenshot({ path: out, fullPage: flag('full') });
+  await page.screenshot({ path: out, fullPage: flag('full'), omitBackground: flag('transparent') });
   const gpu = await page.evaluate(() => {
     const g = document.createElement('canvas').getContext('webgl2');
     if (!g) return 'NO WEBGL2';

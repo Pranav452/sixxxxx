@@ -404,7 +404,7 @@ export function buildLoosePetal(kind: 'rose' | 'blossom', seed: number, d: Detai
   // average normal → +Z
   const n = g.getAttribute('normal');
   const avg = new THREE.Vector3();
-  for (let i = 0; i < n.count; i++) avg.x += n.getX(i), avg.y += n.getY(i), avg.z += n.getZ(i);
+  for (let i = 0; i < n.count; i++) avg.set(avg.x + n.getX(i), avg.y + n.getY(i), avg.z + n.getZ(i));
   avg.normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(avg, new THREE.Vector3(0, 0, 1));
   g.applyQuaternion(q);

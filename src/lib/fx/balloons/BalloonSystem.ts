@@ -6,7 +6,7 @@ import { chance, clamp, rand, weighted } from '../core/random';
 import type { FxCommonOptions, FxQuality, FxSystem } from '../core/types';
 import { buildFoilSix, buildLatexBalloon, buildShred, makeCrinkleNormalMap, makeGlowTexture } from './geometry';
 
-type Kind = 'pearl' | 'black' | 'blush' | 'hotpink' | 'clear' | 'six';
+type Kind = 'cream' | 'cherry' | 'navy' | 'gold' | 'clear' | 'six';
 
 export interface PopInfo {
   /** local-space position of the pop */
@@ -69,8 +69,8 @@ interface Shred {
   life: number;
 }
 
-const KINDS: [Kind, number][] = [['pearl', 32], ['black', 22], ['blush', 20], ['hotpink', 16], ['clear', 10]];
-const RIBBON_COLORS = ['#f3dfc1', '#e8c48a', '#ffd3e4', '#ff5fa2', '#f4f0f2'];
+const KINDS: [Kind, number][] = [['cream', 30], ['cherry', 28], ['navy', 16], ['gold', 14], ['clear', 12]];
+const RIBBON_COLORS = ['#f4efea', '#c9a45c', '#8b1a1f', '#c2a97d', '#fbf7f0'];
 const NODES = 16;
 const SUB = 4;
 const MAX: Record<FxQuality, number> = { high: 22, medium: 16, low: 10 };
@@ -131,7 +131,7 @@ export class BalloonSystem implements FxSystem {
         clearcoatRoughness: 0.08,
         sheen: 0.3,
         sheenRoughness: 0.5,
-        sheenColor: new THREE.Color('#ffe3ee'),
+        sheenColor: new THREE.Color('#fff1e2'),
         envMapIntensity: 1.1,
         ...extra,
       });
@@ -139,13 +139,17 @@ export class BalloonSystem implements FxSystem {
       return m;
     };
     this.mats = {
-      pearl: latex('#f6a3c5', { iridescence: 0.7, iridescenceIOR: 1.3, iridescenceThicknessMinimum: 220, iridescenceThicknessMaximum: 520, sheen: 0.7, roughness: 0.26 }, 0.55),
-      black: latex('#0a0608', { roughness: 0.16, clearcoatRoughness: 0.03, sheen: 0.15, envMapIntensity: 1.35 }, 0.0),
-      blush: latex('#ffc9dc', { roughness: 0.3 }, 0.5),
-      hotpink: latex('#ff3b8d', { roughness: 0.28 }, 0.65),
+      // ivory satin latex: soft pearly sheen, a little light through it
+      cream: latex('#efe5d4', { roughness: 0.34, sheen: 0.8, sheenRoughness: 0.45, iridescence: 0.25, iridescenceIOR: 1.25, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 420 }, 0.32),
+      // deep cherry latex: glows richer where it's thin
+      cherry: latex('#8b1a1f', { roughness: 0.27 }, 0.6),
+      // glossy navy latex, a shade darker than the screen so it reads
+      navy: latex('#2a3568', { roughness: 0.2, clearcoatRoughness: 0.04, sheen: 0.2, sheenColor: new THREE.Color('#c9d2ff'), envMapIntensity: 1.2 }, 0.22),
+      // chrome-gold latex
+      gold: latex('#c9a45c', { metalness: 0.85, roughness: 0.24, sheen: 0, clearcoat: 0.8, envMapIntensity: 1.35 }, 0),
       clear: makeClearMaterial(),
       six: new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#f2b6a6'),
+        color: new THREE.Color('#d6b26a'),
         metalness: 1,
         roughness: 0.14,
         clearcoat: 0.35,
@@ -256,7 +260,7 @@ export class BalloonSystem implements FxSystem {
         _q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), _v2.copy(_v).normalize());
         _m.compose(_v, _q, new THREE.Vector3(1, 1, 1).multiplyScalar(rand(0.7, 1.4)));
         inner.setMatrixAt(i, _m);
-        inner.setColorAt(i, c.set(weighted([['#ff5fa2', 3], ['#e8c48a', 3], ['#ffd3e4', 2], ['#ff2e88', 2], ['#ffffff', 1]] as [string, number][])));
+        inner.setColorAt(i, c.set(weighted([['#8b1a1f', 3], ['#c9a45c', 3], ['#f4efea', 2], ['#c2a97d', 2], ['#551116', 1]] as [string, number][])));
       }
       inner.renderOrder = 1;
       body.renderOrder = 2;
@@ -268,8 +272,8 @@ export class BalloonSystem implements FxSystem {
     const y = -halfH * k - 1.2 * scale;
     const pos = new THREE.Vector3(x, y, z);
     const color =
-      kind === 'six' ? new THREE.Color('#f2b6a6') : kind === 'clear' ? new THREE.Color('#ffe6ef') : this.mats[kind].color.clone();
-    const ribbonColor = new THREE.Color(kind === 'black' ? weighted([['#e8c48a', 3], ['#ff5fa2', 2], ['#f4f0f2', 1]] as [string, number][]) : RIBBON_COLORS[Math.floor(Math.random() * RIBBON_COLORS.length)]);
+      kind === 'six' ? new THREE.Color('#d6b26a') : kind === 'clear' ? new THREE.Color('#f6efe6') : this.mats[kind].color.clone();
+    const ribbonColor = new THREE.Color(kind === 'navy' || kind === 'cherry' ? weighted([['#c9a45c', 3], ['#f4efea', 2]] as [string, number][]) : RIBBON_COLORS[Math.floor(Math.random() * RIBBON_COLORS.length)]);
     const b: Balloon = {
       kind,
       group,
@@ -376,7 +380,7 @@ export class BalloonSystem implements FxSystem {
         age: 0,
         life: rand(0.9, 1.6),
       });
-      this.shredMesh.setColorAt(idx, b.kind === 'clear' ? _cl.set('#ffe9f1') : b.color);
+      this.shredMesh.setColorAt(idx, b.kind === 'clear' ? _cl.set('#f6efe6') : b.color);
     }
     if (this.shredMesh.instanceColor) this.shredMesh.instanceColor.needsUpdate = true;
     this.shredMat.metalness = 0;
@@ -395,7 +399,7 @@ export class BalloonSystem implements FxSystem {
 
   update(dt: number, t: number) {
     this.time += dt;
-    const { halfW, halfH, camZ } = this.view;
+    const { halfH, camZ } = this.view;
     // auto-pop: now and then a balloon pops on its own
     for (const b of this.balloons) {
       if (!b.alive || b.delay > 0) continue;
@@ -693,7 +697,7 @@ function addLatexGlow(m: THREE.MeshPhysicalMaterial, amount: number) {
 /** clear latex: transparent body whose rims and highlights stay visible */
 function makeClearMaterial(): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#ffeef4'),
+    color: new THREE.Color('#f8f2ea'),
     roughness: 0.08,
     metalness: 0,
     clearcoat: 1,

@@ -33,26 +33,24 @@ export interface FireworksOptions extends FxCommonOptions {
 }
 
 type Rgb = [number, number, number];
+/** additive light colours: warm white, gold, champagne, cherry red (+ a soft rose-red) — no pinks */
 const C: Record<string, Rgb> = {
-  pink: [1.0, 0.36, 0.66],
-  hotpink: [1.0, 0.16, 0.52],
-  blush: [1.0, 0.78, 0.86],
-  magenta: [0.92, 0.18, 0.78],
-  gold: [1.0, 0.72, 0.38],
-  champagne: [1.0, 0.88, 0.7],
-  white: [1.0, 0.95, 0.93],
-  violet: [0.78, 0.42, 1.0],
-  rose: [1.0, 0.5, 0.6],
+  warm: [1.0, 0.9, 0.76],
+  white: [1.0, 0.95, 0.9],
+  gold: [1.0, 0.7, 0.32],
+  champagne: [1.0, 0.84, 0.62],
+  cherry: [1.0, 0.15, 0.17],
+  rose: [1.0, 0.4, 0.38],
 };
 const PALETTES: [Rgb, Rgb][] = [
-  [C.pink, C.gold],
-  [C.hotpink, C.blush],
-  [C.blush, C.hotpink],
-  [C.magenta, C.champagne],
-  [C.gold, C.pink],
-  [C.white, C.pink],
-  [C.rose, C.violet],
-  [C.champagne, C.magenta],
+  [C.warm, C.gold],
+  [C.gold, C.cherry],
+  [C.cherry, C.warm],
+  [C.champagne, C.gold],
+  [C.cherry, C.gold],
+  [C.white, C.cherry],
+  [C.rose, C.champagne],
+  [C.gold, C.warm],
 ];
 
 const MODE = { star: 0, spark: 1, glow: 2, flash: 3, rocket: 4 } as const;
@@ -304,7 +302,7 @@ export class FireworksSystem implements FxSystem {
   burst(type: ShellType, pos: THREE.Vector3, site: Pick<LaunchSite, 'radius' | 'pan' | 'distance'>) {
     const R = site.radius;
     const q = this.qf * (this.reduced ? 0.5 : 1);
-    const [c1, c2] = type === 'willow' ? [C.gold, C.champagne] : type === 'heart' ? pick<[Rgb, Rgb]>([[C.hotpink, C.blush], [C.pink, C.white], [C.blush, C.hotpink]]) : pick(PALETTES);
+    const [c1, c2] = type === 'willow' ? [C.gold, C.champagne] : type === 'heart' ? pick<[Rgb, Rgb]>([[C.cherry, C.warm], [C.rose, C.white], [C.cherry, C.gold]]) : pick(PALETTES);
     const t0 = this.time;
     const P = this.p;
     this.shellCount++;
@@ -500,8 +498,8 @@ export class FireworksSystem implements FxSystem {
     });
     this.sparks.spawn(P);
     Object.assign(P, {
-      x: pos.x, y: pos.y, z: pos.z, t: t0, vx: 0, vy: 0, vz: 0, life: 0.2, k: 1, gs: 0, size: R * 0.55,
-      mode: MODE.flash, r: 0.55, g: 0.5, b: 0.48, seed: Math.random(), strobe: 0, twinkle: 0, streak: 0, ember: 0,
+      x: pos.x, y: pos.y, z: pos.z, t: t0, vx: 0, vy: 0, vz: 0, life: 0.18, k: 1, gs: 0, size: R * 0.42,
+      mode: MODE.flash, r: 0.36, g: 0.31, b: 0.26, seed: Math.random(), strobe: 0, twinkle: 0, streak: 0, ember: 0,
     });
     this.sparks.spawn(P);
 

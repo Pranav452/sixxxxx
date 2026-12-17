@@ -1,603 +1,242 @@
 import * as THREE from 'three';
 
 import { FlutterPool, type FlutterParams } from '../core/flutter';
-import { chance, clamp, rand, randomQuat, smoothstep, weighted } from '../core/random';
+import { clamp, rand, weighted } from '../core/random';
 import type { FxCommonOptions, FxQuality, FxSystem } from '../core/types';
-import { buildBlossom, buildLoosePetal, buildPeony, buildRose, DETAIL, normalizeFlower } from './geometry';
+import { buildPressedAtlas, type AtlasCell, type InkName } from './pressed';
 
-/** sRGB hex → shared Color instances (converted to linear by three's colour management) */
+/**
+ * Pressed petals & flowers (the scrapbook's botanicals) bursting gently and fluttering down.
+ * Every flake is a flat, very slightly curled card textured from one canvas atlas
+ * (src/lib/fx/flowers/pressed.ts — the same art the envelope intro uses), matte and a little
+ * translucent, with leaf-like plate aerodynamics from FlutterPool. Nothing at rest: no wreath,
+ * no ambient drift — petals only exist after a burst.
+ */
+
+/** the pin palette (sRGB) — kept for callers that tint things to match the petals */
 export const FLOWER_COLORS = {
-  blush: new THREE.Color('#ffd2e2'),
-  petal: new THREE.Color('#f7a3c4'),
-  rose: new THREE.Color('#ff6aa6'),
-  hotpink: new THREE.Color('#ff2f86'),
-  magenta: new THREE.Color('#b70f5b'),
-  wine: new THREE.Color('#7a0c35'),
-  baccara: new THREE.Color('#2b040e'),
-  cream: new THREE.Color('#fff0f2'),
+  cherry: new THREE.Color('#8b1a1f'),
+  wine: new THREE.Color('#551116'),
+  rosewood: new THREE.Color('#64272a'),
+  cream: new THREE.Color('#f4efea'),
 };
 
-type ColorKey = keyof typeof FLOWER_COLORS;
-
-const FLY_COLORS: [ColorKey, number][] = [
-  ['petal', 20], ['blush', 16], ['rose', 18], ['hotpink', 14], ['magenta', 12], ['wine', 5], ['baccara', 9], ['cream', 6],
-];
-const WREATH_COLORS: [ColorKey, number][] = [
-  ['petal', 22], ['blush', 20], ['rose', 18], ['hotpink', 10], ['magenta', 10], ['baccara', 12], ['cream', 8],
-];
-const PETAL_COLORS: [ColorKey, number][] = [
-  ['petal', 26], ['blush', 20], ['rose', 20], ['hotpink', 14], ['magenta', 10], ['baccara', 4], ['cream', 6],
+const INK_WEIGHTS: [InkName, number][] = [
+  ['cherry', 34],
+  ['wine', 26],
+  ['rosewood', 14],
+  ['cream', 26],
 ];
 
-/** kinds: 0 bud rose · 1 half-open rose · 2 open rose · 3 full-blown rose · 4 peony · 5 blossom */
-const KIND_SIZE = [0.62, 0.82, 0.95, 1.05, 1.15, 0.6];
-const FLY_KINDS: [number, number][] = [[0, 10], [1, 22], [2, 22], [3, 12], [4, 16], [5, 18]];
-
-export interface WreathFrame {
-  /** wreath-local (page-anchored) world coords of the title block centre and half extents */
-  cx: number;
-  cy: number;
-  hw: number;
-  hh: number;
-  /** viewport half-width at z = 0 (to keep flowers on screen) */
-  viewHalfW: number;
-}
-
-interface Flyer {
-  kind: number;
-  idx: number;
-  wreath: boolean;
-  pos: THREE.Vector3;
-  vel: THREE.Vector3;
-  q: THREE.Quaternion;
-  w: THREE.Vector3;
-  scale: number;
-  age: number;
-  delay: number;
-  target: THREE.Vector3 | null;
-  targetQ: THREE.Quaternion | null;
-  released: boolean;
-  phase: number;
-}
-
-interface Slot {
-  pos: THREE.Vector3;
-  q: THREE.Quaternion;
-  kind: number;
-  scale: number;
-  color: ColorKey;
-}
-
-const COUNTS: Record<FxQuality, { flowers: number; petals: number; ambient: number }> = {
-  high: { flowers: 190, petals: 720, ambient: 34 },
-  medium: { flowers: 120, petals: 440, ambient: 24 },
-  low: { flowers: 70, petals: 220, ambient: 14 },
+const COUNTS: Record<FxQuality, { petals: number; flowers: number }> = {
+  high: { petals: 105, flowers: 10 },
+  medium: { petals: 78, flowers: 8 },
+  low: { petals: 46, flowers: 5 },
 };
 
-const _m = new THREE.Matrix4();
-const _s = new THREE.Vector3();
-const _v = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _q2 = new THREE.Quaternion();
-const _e = new THREE.Euler();
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
-const UP = new THREE.Vector3(0, 1, 0);
+const PETAL_PARAMS: FlutterParams = { gravity: 5.4, kN: 10, kT: 2.1, align: 5.5, spinDamp: 1.0, rampTime: 0.5, wind: 0.34, blastDrag: 1.25 };
+const FLOWER_PARAMS: FlutterParams = { gravity: 5.4, kN: 8.5, kT: 2.3, align: 4, spinDamp: 1.25, rampTime: 0.5, wind: 0.24, blastDrag: 1.2 };
+
+interface CellPool {
+  cell: AtlasCell;
+  pool: FlutterPool;
+}
+
+/**
+ * A flat card for one atlas cell, curled a hair (dried petals never lie perfectly flat).
+ * `tilt` rotates the drawn card relative to the physics plate: a falling leaf settles broadside
+ * (horizontal), which a front camera sees edge-on — tilting the visual ~60° toward the viewer keeps
+ * the faces readable while the flutter still rocks and flips them.
+ */
+function cellGeometry(cell: AtlasCell, curl: number, tilt: number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(1, 1, 4, 4);
+  const p = g.getAttribute('position');
+  const uv = g.getAttribute('uv');
+  const [u0, v0, u1, v1] = cell.uv;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    p.setZ(i, curl * (x * x - 0.08) + curl * 0.35 * y * y);
+    uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i));
+  }
+  g.rotateX(tilt);
+  g.computeVertexNormals();
+  return g;
+}
+
+const _c = new THREE.Color();
 
 export class FlowerSystem implements FxSystem {
   readonly object3d = new THREE.Group();
-  /** page-anchored group: the director sets its y from scrollY */
-  readonly wreathGroup = new THREE.Group();
 
   private quality: FxQuality;
   private sizeUnit: number;
   private reduced: boolean;
+  private texture: THREE.CanvasTexture;
+  private material: THREE.MeshStandardMaterial;
   private geos: THREE.BufferGeometry[] = [];
-  private heroGeos: THREE.BufferGeometry[] = [];
-  private petalGeos: THREE.BufferGeometry[] = [];
-  private material: THREE.MeshPhysicalMaterial;
-  private wreathMaterial: THREE.MeshPhysicalMaterial;
-  private flyMeshes: THREE.InstancedMesh[] = [];
-  private wreathMeshes: THREE.InstancedMesh[] = [];
-  private flyFree: number[][] = [];
-  private wreathFree: number[][] = [];
-  private flyers: Flyer[] = [];
-  private petals: FlutterPool[] = [];
-  private ambient: FlutterPool[] = [];
-  private frame: WreathFrame | null = null;
-  private slots: Slot[] = [];
-  private wreathOpacity = 1;
-  private time = 0;
-  private rain: { at: number; n: number }[] = [];
+  private petals: CellPool[] = [];
+  private flowers: CellPool[] = [];
   /** world-space visible bounds at z = 0 (set by the host) */
   view = { halfW: 7.2, halfH: 4.5, camZ: 17 };
 
-  constructor(opts: FxCommonOptions = {}) {
+  constructor(opts: FxCommonOptions & { antialias?: boolean } = {}) {
     this.quality = opts.quality ?? 'high';
     this.sizeUnit = opts.sizeUnit ?? 1;
     this.reduced = !!opts.reducedMotion;
-    const flyD = DETAIL[this.quality === 'high' ? 'medium' : 'low'];
-    const heroD = DETAIL[this.quality === 'high' ? 'hero' : this.quality === 'medium' ? 'high' : 'medium'];
-    const makeSet = (d: (typeof DETAIL)['high']) => [
-      normalizeFlower(buildRose(0.15, 13, 11, d)),
-      normalizeFlower(buildRose(0.5, 20, 23, d)),
-      normalizeFlower(buildRose(0.78, 24, 37, d)),
-      normalizeFlower(buildRose(1.0, 26, 41, d)),
-      normalizeFlower(buildPeony(53, d)),
-      normalizeFlower(buildBlossom(67, d)),
-    ];
-    this.geos = makeSet(flyD);
-    this.heroGeos = makeSet(heroD);
-    this.petalGeos = [buildLoosePetal('rose', 5, flyD), buildLoosePetal('blossom', 9, flyD), buildLoosePetal('rose', 21, flyD)];
 
-    const matParams: THREE.MeshPhysicalMaterialParameters = {
-      vertexColors: true,
-      roughness: 0.62,
-      metalness: 0,
-      sheen: 1,
-      sheenRoughness: 0.42,
-      sheenColor: new THREE.Color('#ffc2d8'),
+    const atlas = buildPressedAtlas();
+    this.texture = new THREE.CanvasTexture(atlas.canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 4;
+    this.texture.generateMipmaps = true;
+    this.texture.minFilter = THREE.LinearMipmapLinearFilter;
+
+    this.material = new THREE.MeshStandardMaterial({
+      map: this.texture,
+      alphaTest: 0.42,
       side: THREE.DoubleSide,
-      envMapIntensity: 0.45,
-    };
-    this.material = new THREE.MeshPhysicalMaterial(matParams);
-    this.wreathMaterial = new THREE.MeshPhysicalMaterial({ ...matParams, transparent: true, depthWrite: true });
-    addPetalGlow(this.material);
-    addPetalGlow(this.wreathMaterial);
-
-    const counts = COUNTS[this.quality];
-    const perKind = Math.ceil(counts.flowers * 0.42) + 8;
-    this.geos.forEach((g, gi) => {
-      const fm = new THREE.InstancedMesh(g, this.material, perKind);
-      const wm = new THREE.InstancedMesh(this.heroGeos[gi], this.wreathMaterial, 24);
-      for (const m of [fm, wm]) {
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        m.frustumCulled = false;
-        m.count = 0;
-        m.setColorAt(0, FLOWER_COLORS.petal);
-        for (let i = 0; i < m.instanceMatrix.count; i++) m.setMatrixAt(i, ZERO);
-      }
-      this.flyMeshes.push(fm);
-      this.wreathMeshes.push(wm);
-      this.flyFree.push(Array.from({ length: perKind }, (_, i) => perKind - 1 - i));
-      this.wreathFree.push(Array.from({ length: 24 }, (_, i) => 23 - i));
-      this.object3d.add(fm);
-      this.wreathGroup.add(wm);
+      roughness: 0.82,
+      metalness: 0,
+      envMapIntensity: 0.55,
     });
-    this.object3d.add(this.wreathGroup);
+    this.material.alphaToCoverage = opts.antialias ?? this.quality !== 'low';
+    addTranslucency(this.material);
 
-    const burstParams: FlutterParams = { gravity: 6.5, kN: 9, kT: 2.2, align: 6, spinDamp: 0.9, rampTime: 0.6, wind: 0.4, blastDrag: 1.6 };
-    const ambientParams: FlutterParams = { gravity: 9.8, kN: 14, kT: 1.2, align: 3.2, spinDamp: 1.1, rampTime: 0.1, wind: 0.45 };
-    const perPool = Math.ceil(counts.petals / this.petalGeos.length) + 40;
-    this.petalGeos.forEach((g) => {
-      const p = new FlutterPool(g, this.material, perPool, burstParams);
-      p.growIn = 0.08;
-      this.petals.push(p);
-      this.object3d.add(p.mesh);
-      const a = new FlutterPool(g, this.material, Math.ceil(counts.ambient / 2) + 4, ambientParams);
-      a.growIn = 1.2;
-      this.ambient.push(a);
-      this.object3d.add(a.mesh);
-    });
-  }
-
-  get ambientTarget() {
-    return this.reduced ? 0 : COUNTS[this.quality].ambient;
+    const c = COUNTS[this.quality];
+    const petalCells = atlas.cells.filter((x) => x.kind === 'petal');
+    const flowerCells = atlas.cells.filter((x) => x.kind === 'flower');
+    const perPetal = Math.ceil((c.petals / petalCells.length) * 1.7) + 2;
+    const perFlower = Math.ceil((c.flowers / flowerCells.length) * 1.8) + 1;
+    for (const cell of petalCells) {
+      const geo = cellGeometry(cell, 0.07, -1.05);
+      this.geos.push(geo);
+      const pool = new FlutterPool(geo, this.material, perPetal, { ...PETAL_PARAMS });
+      pool.growIn = 0.12;
+      this.petals.push({ cell, pool });
+      this.object3d.add(pool.mesh);
+    }
+    for (const cell of flowerCells) {
+      const geo = cellGeometry(cell, 0.04, -0.95);
+      this.geos.push(geo);
+      const pool = new FlutterPool(geo, this.material, perFlower, { ...FLOWER_PARAMS });
+      pool.growIn = 0.16;
+      this.flowers.push({ cell, pool });
+      this.object3d.add(pool.mesh);
+    }
   }
 
   setView(halfW: number, halfH: number, camZ: number) {
     this.view = { halfW, halfH, camZ };
     const kill = -halfH * 1.5 - 2;
-    this.petals.forEach((p) => (p.killY = kill));
-    this.ambient.forEach((p) => (p.killY = kill));
+    for (const p of [...this.petals, ...this.flowers]) p.pool.killY = kill;
   }
 
   setSizeUnit(u: number) {
     this.sizeUnit = u;
   }
 
-  /** frame = the hero title block (page-anchored, world units) */
-  setWreathFrame(f: WreathFrame | null) {
-    this.frame = f;
-    this.slots = f ? layoutWreath(f, this.sizeUnit) : [];
-    // re-target settled wreath flowers
-    let si = 0;
-    for (const fl of this.flyers) {
-      if (!fl.wreath || fl.released) continue;
-      const s = this.slots[si++];
-      if (!s) break;
-      fl.target = s.pos.clone();
-      fl.targetQ = s.q.clone();
-      fl.scale = s.scale;
-    }
-  }
-
-  /** wreath scroll offset in world units (page scrollY / px-per-unit) and fade */
-  setScroll(worldY: number, fade: number) {
-    this.wreathGroup.position.y = worldY;
-    this.wreathOpacity = fade;
-  }
-
   /**
-   * Flower explosion from a world-space point (z ≈ 0 plane).
-   * ~24 of the flowers fly into the wreath around the hero title (if a frame is set).
+   * A gentle fountain of pressed petals (and a few whole pressed flowers) from a world point,
+   * mostly upward and outward, a few toward the viewer; then they flutter down like leaves.
    */
-  burst(origin: THREE.Vector3, opts: { flowers?: number; petals?: number; wreath?: boolean } = {}) {
+  burst(
+    origin: THREE.Vector3,
+    opts: { petals?: number; flowers?: number; power?: number; behind?: number; shape?: 'fountain' | 'halo' } = {},
+  ) {
+    const halo = opts.shape === 'halo';
     const c = COUNTS[this.quality];
-    const red = this.reduced ? 0.35 : 1;
-    const nFlowers = Math.round((opts.flowers ?? c.flowers) * red);
+    const red = this.reduced ? 0.3 : 1;
     const nPetals = Math.round((opts.petals ?? c.petals) * red);
+    const nFlowers = Math.round((opts.flowers ?? c.flowers) * red);
     const u = this.sizeUnit;
-    const spread = clamp(this.view.halfW / 7, 0.6, 1.3);
+    const spread = clamp(this.view.halfW / 7, 0.6, 1.25) * (opts.power ?? 1);
+    /** share of petals launched behind the z = 0 plane (→ behind an occluder, smaller, further) */
+    const behind = opts.behind ?? 0.35;
 
-    // release an existing wreath (replay)
-    for (const f of this.flyers) {
-      if (f.wreath && !f.released) {
-        f.released = true;
-        f.target = null;
-        _v.set(rand(-1, 1), rand(0.2, 1), rand(0, 1)).normalize().multiplyScalar(rand(4, 8));
-        f.vel.copy(_v);
-        f.w.set(rand(-4, 4), rand(-4, 4), rand(-4, 4));
-      }
-    }
-
-    // flying flowers
-    for (let i = 0; i < nFlowers; i++) {
-      const kind = weighted(FLY_KINDS);
-      const idx = this.flyFree[kind].pop();
-      if (idx === undefined) continue;
-      const ang = Math.random() * Math.PI * 2;
-      const sp = rand(4.5, 15) * spread * Math.sqrt(u);
-      const vz = rand(-2.5, 7);
-      const f: Flyer = {
-        kind,
-        idx,
-        wreath: false,
-        pos: origin.clone().add(_v.set(rand(-0.25, 0.25), rand(-0.15, 0.15), rand(0, 0.6))),
-        vel: new THREE.Vector3(Math.cos(ang) * sp, Math.sin(ang) * sp * 0.85 + rand(1.5, 5), vz),
-        q: randomQuat(new THREE.Quaternion()),
-        w: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(1.5, 8)),
-        scale: KIND_SIZE[kind] * rand(0.26, 0.4) * u,
-        age: 0,
-        delay: Math.pow(Math.random(), 1.6) * 0.38,
-        target: null,
-        targetQ: null,
-        released: false,
-        phase: Math.random() * 10,
-      };
-      this.flyMeshes[kind].setColorAt(idx, FLOWER_COLORS[weighted(FLY_COLORS)]);
-      this.flyers.push(f);
-    }
-    this.flyMeshes.forEach((m) => m.instanceColor && (m.instanceColor.needsUpdate = true));
-
-    // wreath flowers
-    if ((opts.wreath ?? true) && this.slots.length) {
-      const local = origin.clone().sub(this.wreathGroup.position);
-      this.slots.forEach((s, si) => {
-        const idx = this.wreathFree[s.kind].pop();
-        if (idx === undefined) return;
-        const dir = s.pos.clone().sub(local);
-        const dist = dir.length();
-        dir.normalize();
-        const f: Flyer = {
-          kind: s.kind,
-          idx,
-          wreath: true,
-          pos: local.clone().add(_v.set(rand(-0.2, 0.2), rand(-0.1, 0.1), 0.4)),
-          // fling roughly toward the slot, overshooting, with sideways scatter
-          vel: dir
-            .clone()
-            .multiplyScalar(dist * rand(1.6, 2.4))
-            .add(_v.set(rand(-3, 3), rand(0, 4), rand(1, 4))),
-          q: randomQuat(new THREE.Quaternion()),
-          w: new THREE.Vector3(rand(-6, 6), rand(-6, 6), rand(-6, 6)),
-          scale: s.scale,
-          age: 0,
-          delay: 0.05 + si * 0.012 + Math.random() * 0.12,
-          target: s.pos.clone(),
-          targetQ: s.q.clone(),
-          released: false,
-          phase: Math.random() * 10,
-        };
-        this.wreathMeshes[s.kind].setColorAt(idx, FLOWER_COLORS[s.color]);
-        this.flyers.push(f);
+    const emit = (cp: CellPool, flower: boolean) => {
+      // fountain: an upward fan (±70°); halo: all round, out past the edges of whatever hides the origin
+      const ang = halo ? Math.random() * Math.PI * 2 : Math.PI / 2 + rand(-1, 1) * (flower ? 1.0 : 1.22);
+      const sp = halo
+        ? (flower ? rand(6.5, 10) : rand(6.5, 13.5)) * spread * Math.sqrt(u)
+        : (flower ? rand(4, 8.5) : rand(4, 12)) * spread * Math.sqrt(u) * (0.55 + 0.45 * Math.sqrt(Math.random()));
+      _c.setScalar(rand(0.84, 1.02));
+      const back = Math.random() < behind;
+      cp.pool.spawn({
+        x: origin.x + rand(-0.35, 0.35),
+        y: origin.y + rand(-0.12, 0.12),
+        z: origin.z + (back ? rand(-0.9, -0.25) : rand(0.05, 0.5)),
+        vx: Math.cos(ang) * sp * (halo ? 1.25 : 1.05),
+        vy: Math.sin(ang) * sp * (halo ? 0.85 : 1) + rand(0.5, 2),
+        vz: back ? rand(-2.6, -0.3) : rand(0.3, flower ? 2.6 : 4),
+        size: (flower ? rand(0.5, 0.74) : rand(0.24, 0.38)) * u,
+        color: _c,
+        life: flower ? rand(9, 13) : rand(7, 12),
+        spin: flower ? rand(1.5, 4.5) : rand(3, 9),
+        rampTime: rand(0.35, 0.65),
       });
-      this.wreathMeshes.forEach((m) => m.instanceColor && (m.instanceColor.needsUpdate = true));
-    }
+    };
 
-    // petals
-    const pc = new THREE.Color();
     for (let i = 0; i < nPetals; i++) {
-      const pool = this.petals[i % this.petals.length];
-      const ang = Math.random() * Math.PI * 2;
-      const sp = rand(2.5, 16) * spread * Math.sqrt(u) * Math.pow(Math.random(), 0.35);
-      pc.copy(FLOWER_COLORS[weighted(PETAL_COLORS)]).multiplyScalar(rand(0.8, 1.05));
-      pool.spawn({
-        x: origin.x + rand(-0.3, 0.3),
-        y: origin.y + rand(-0.2, 0.2),
-        z: origin.z + rand(-0.2, 0.6),
-        vx: Math.cos(ang) * sp,
-        vy: Math.sin(ang) * sp * 0.9 + rand(1, 4.5),
-        vz: rand(-3, 6),
-        size: rand(0.11, 0.22) * u,
-        color: pc,
-        life: rand(7, 14),
-        spin: rand(4, 14),
-      });
+      const ink = weighted(INK_WEIGHTS);
+      const cands = this.petals.filter((p) => p.cell.ink === ink);
+      emit(cands[Math.floor(Math.random() * cands.length)], false);
     }
-
-    // a soft petal rain for a few seconds after the burst
-    if (!this.reduced) this.rain.push({ at: this.time + 0.9, n: Math.round(nPetals * 0.22) });
-  }
-
-  private spawnAmbient(pool: FlutterPool, fromTop: boolean, n = 1) {
-    const { halfW, halfH, camZ } = this.view;
-    const pc = new THREE.Color();
-    for (let i = 0; i < n; i++) {
-      const z = rand(-6, 3);
-      const k = (camZ - z) / camZ;
-      pc.copy(FLOWER_COLORS[weighted(PETAL_COLORS)]).multiplyScalar(rand(0.75, 1));
-      pool.spawn({
-        x: rand(-halfW, halfW) * k * 1.1,
-        y: fromTop ? halfH * k + rand(0.3, 1.5) : rand(-halfH, halfH) * k,
-        z,
-        vx: rand(-0.2, 0.2),
-        vy: rand(-0.5, -0.2),
-        vz: 0,
-        size: rand(0.12, 0.2) * this.sizeUnit,
-        color: pc,
-        life: 60,
-        spin: rand(1, 3),
-        noRamp: true,
-      });
-    }
+    for (let i = 0; i < nFlowers; i++) emit(this.flowers[i % this.flowers.length], true);
   }
 
   update(dt: number, t: number) {
-    this.time += dt;
-    const g = 6.2;
-
-    // petal rain
-    for (let r = this.rain.length - 1; r >= 0; r--) {
-      const job = this.rain[r];
-      if (this.time < job.at) continue;
-      const n = Math.min(job.n, Math.ceil(dt * 60));
-      job.n -= n;
-      for (let i = 0; i < n; i++) this.spawnAmbientInto(this.petals[i % this.petals.length]);
-      if (job.n <= 0) this.rain.splice(r, 1);
-    }
-
-    // ambient
-    const target = this.ambientTarget;
-    let have = 0;
-    this.ambient.forEach((p) => (have += p.count));
-    if (have < target) {
-      const pool = this.ambient[have % this.ambient.length];
-      this.spawnAmbient(pool, this.time > 1.5);
-    }
-
-    const dirty = new Set<THREE.InstancedMesh>();
-    const { halfW, halfH, camZ } = this.view;
-    for (let i = this.flyers.length - 1; i >= 0; i--) {
-      const f = this.flyers[i];
-      const mesh = f.wreath ? this.wreathMeshes[f.kind] : this.flyMeshes[f.kind];
-      dirty.add(mesh);
-      if (f.delay > 0) {
-        f.delay -= dt;
-        mesh.setMatrixAt(f.idx, ZERO);
-        if (f.idx + 1 > mesh.count) mesh.count = f.idx + 1;
-        continue;
-      }
-      f.age += dt;
-      if (f.target && f.targetQ && !f.released) {
-        // spring into the wreath slot
-        const k = smoothstep(0.12, 0.85, f.age);
-        const om = 4.6;
-        const z = 0.58;
-        const tx = f.target.x;
-        const ty = f.target.y + Math.sin(t * 0.85 + f.phase) * 0.022 * k;
-        const tz = f.target.z + Math.sin(t * 0.6 + f.phase * 1.3) * 0.03 * k;
-        const ax = (-(om * om) * (f.pos.x - tx) - 2 * z * om * f.vel.x) * k + -1.2 * f.vel.x * (1 - k);
-        const ay = (-(om * om) * (f.pos.y - ty) - 2 * z * om * f.vel.y) * k + (-g - 1.2 * f.vel.y) * (1 - k);
-        const az = (-(om * om) * (f.pos.z - tz) - 2 * z * om * f.vel.z) * k + -1.2 * f.vel.z * (1 - k);
-        f.vel.x += ax * dt;
-        f.vel.y += ay * dt;
-        f.vel.z += az * dt;
-        f.pos.addScaledVector(f.vel, dt);
-        // tumble, then settle facing the viewer with a gentle sway
-        if (k < 1) {
-          spin(f.q, f.w, dt * (1 - k));
-        }
-        f.w.multiplyScalar(Math.exp(-dt * 1.5));
-        _e.set(Math.sin(t * 0.7 + f.phase) * 0.05 * k, 0, Math.sin(t * 0.55 + f.phase * 2) * 0.05 * k);
-        _q2.setFromEuler(_e).premultiply(f.targetQ);
-        f.q.slerp(_q2, 1 - Math.exp(-dt * 6 * k));
-      } else {
-        // ballistic tumble with drag
-        const drag = Math.exp(-1.05 * dt);
-        f.vel.x *= drag;
-        f.vel.z *= drag;
-        f.vel.y = f.vel.y * drag - g * dt;
-        f.pos.addScaledVector(f.vel, dt);
-        spin(f.q, f.w, dt);
-        f.w.multiplyScalar(Math.exp(-dt * 0.25));
-        // off-screen → free
-        const pz = f.wreath ? f.pos.z : f.pos.z;
-        const py = f.wreath ? f.pos.y + this.wreathGroup.position.y : f.pos.y;
-        const kk = (camZ - pz) / camZ;
-        if (py < -halfH * kk - 1.5 || Math.abs(f.pos.x) > halfW * kk + 2 || pz > camZ - 2.2 || f.age > 14) {
-          mesh.setMatrixAt(f.idx, ZERO);
-          (f.wreath ? this.wreathFree : this.flyFree)[f.kind].push(f.idx);
-          this.flyers.splice(i, 1);
-          continue;
-        }
-      }
-      const grow = Math.min(1, f.age / 0.18);
-      const sc = f.scale * (0.35 + 0.65 * grow);
-      _s.set(sc, sc, sc);
-      _m.compose(f.pos, f.q, _s);
-      mesh.setMatrixAt(f.idx, _m);
-      if (f.idx + 1 > mesh.count) mesh.count = f.idx + 1;
-    }
-    dirty.forEach((m) => (m.instanceMatrix.needsUpdate = true));
-    // shrink counts when meshes empty out
-    if (this.flyers.length === 0) {
-      this.flyMeshes.forEach((m) => (m.count = 0));
-      this.wreathMeshes.forEach((m) => (m.count = 0));
-    }
-
-    this.wreathMaterial.opacity = this.wreathOpacity;
-    this.wreathGroup.visible = this.wreathOpacity > 0.01;
-
-    this.petals.forEach((p) => p.update(dt, t));
-    this.ambient.forEach((p) => p.update(dt, t));
+    for (const p of this.petals) p.pool.update(dt, t);
+    for (const p of this.flowers) p.pool.update(dt, t);
   }
 
-  private spawnAmbientInto(pool: FlutterPool) {
-    const { halfW, halfH, camZ } = this.view;
-    const z = rand(-4, 3);
-    const k = (camZ - z) / camZ;
-    const pc = new THREE.Color().copy(FLOWER_COLORS[weighted(PETAL_COLORS)]).multiplyScalar(rand(0.8, 1.05));
-    pool.spawn({
-      x: rand(-halfW, halfW) * k,
-      y: halfH * k + rand(0.2, 2),
-      z,
-      vx: rand(-0.3, 0.3),
-      vy: rand(-1.2, -0.4),
-      vz: 0,
-      size: rand(0.12, 0.21) * this.sizeUnit,
-      color: pc,
-      life: 16,
-      spin: rand(2, 6),
-      noRamp: true,
-    });
-  }
-
-  /** for QA: number of live things */
   stats() {
     let petals = 0;
-    this.petals.forEach((p) => (petals += p.count));
-    let ambient = 0;
-    this.ambient.forEach((p) => (ambient += p.count));
-    return {
-      flowers: this.flyers.filter((f) => !f.wreath).length,
-      wreath: this.flyers.filter((f) => f.wreath && !f.released).length,
-      petals,
-      ambient,
-    };
+    let flowers = 0;
+    for (const p of this.petals) petals += p.pool.count;
+    for (const p of this.flowers) flowers += p.pool.count;
+    return { petals, flowers };
   }
 
   get active() {
-    if (this.flyers.length > 0) return true;
-    for (const p of this.petals) if (p.count > 0) return true;
-    for (const p of this.ambient) if (p.count > 0) return true;
+    for (const p of this.petals) if (p.pool.count > 0) return true;
+    for (const p of this.flowers) if (p.pool.count > 0) return true;
     return false;
   }
 
   clear() {
-    this.flyers.forEach((f) => {
-      const mesh = f.wreath ? this.wreathMeshes[f.kind] : this.flyMeshes[f.kind];
-      mesh.setMatrixAt(f.idx, ZERO);
-      (f.wreath ? this.wreathFree : this.flyFree)[f.kind].push(f.idx);
-    });
-    this.flyers = [];
-    this.petals.forEach((p) => p.clear());
+    for (const p of [...this.petals, ...this.flowers]) p.pool.clear();
   }
 
   dispose() {
+    for (const p of [...this.petals, ...this.flowers]) p.pool.dispose();
     this.geos.forEach((g) => g.dispose());
-    this.heroGeos.forEach((g) => g.dispose());
-    this.petalGeos.forEach((g) => g.dispose());
     this.material.dispose();
-    this.wreathMaterial.dispose();
-    this.flyMeshes.forEach((m) => m.dispose());
-    this.wreathMeshes.forEach((m) => m.dispose());
-    this.petals.forEach((p) => p.dispose());
-    this.ambient.forEach((p) => p.dispose());
+    this.texture.dispose();
   }
 
-  /** geometry gallery for QA (lab ?preview=flowers) */
-  buildSpecimens(tilt = 0.55): THREE.Group {
+  /** QA gallery (lab ?preview=flowers): every atlas cell laid out flat, facing the camera */
+  buildSpecimens(): THREE.Group {
     const g = new THREE.Group();
-    const cols: ColorKey[] = ['rose', 'petal', 'hotpink', 'baccara', 'blush', 'cream'];
-    this.heroGeos.forEach((geo, i) => {
-      const mat = new THREE.MeshPhysicalMaterial({
-        vertexColors: true, roughness: 0.62, sheen: 1, sheenRoughness: 0.42, sheenColor: new THREE.Color('#ffc2d8'),
-        side: THREE.DoubleSide, envMapIntensity: 0.55, color: FLOWER_COLORS[cols[i]],
-      });
-      addPetalGlow(mat);
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(((i % 3) - 1) * 2.5, (i < 3 ? 1 : -1) * 1.25, 0);
-      m.rotation.x = tilt;
+    const cells = [...this.petals, ...this.flowers];
+    cells.forEach((cp, i) => {
+      const m = new THREE.Mesh(cp.pool.mesh.geometry, this.material);
+      const flower = cp.cell.kind === 'flower';
+      const col = flower ? i - this.petals.length : i % 8;
+      const row = flower ? 2 : Math.floor(i / 8);
+      m.position.set((col - (flower ? 1.5 : 3.5)) * (flower ? 1.6 : 0.9), (1 - row) * 1.1 - (flower ? 0.4 : 0), 0);
+      m.scale.setScalar(flower ? 1.4 : 0.8);
       g.add(m);
     });
     return g;
   }
 }
 
-function spin(q: THREE.Quaternion, w: THREE.Vector3, dt: number) {
-  const a = w.length() * dt;
-  if (a < 1e-6) return;
-  _v.copy(w).normalize();
-  _q.setFromAxisAngle(_v, a);
-  q.premultiply(_q).normalize();
-}
-
 /**
- * Asymmetric floral frame (the way a florist dresses an invitation): a generous crescent
- * sweeping over the upper-left of the title and a smaller one cradling the lower-right.
+ * Pressed petals are thin tissue: they never go black when turned from the light, and they glow
+ * a little when the light is behind them. A cheap emissive term added in the fragment shader.
  */
-function layoutWreath(f: WreathFrame, u: number): Slot[] {
-  const slots: Slot[] = [];
-  const rx = Math.min(f.hw * 1.12 + 0.35 * u, f.viewHalfW - 0.45 * u);
-  const ry = f.hh * 1.12 + 0.25 * u;
-  const arcs = [
-    { a0: 196, a1: 92, n: 9, fill: 5, focal: 0.42, big: 0.56 },
-    { a0: 282, a1: 352, n: 6, fill: 4, focal: 0.5, big: 0.48 },
-  ];
-  const kindFor = (rank: number) => {
-    if (rank > 0.8) return chance(0.5) ? 3 : 4;
-    if (rank > 0.55) return weighted([[2, 4], [1, 3], [4, 2]] as [number, number][]);
-    if (rank > 0.3) return weighted([[1, 4], [0, 2], [5, 2]] as [number, number][]);
-    return weighted([[5, 4], [0, 3]] as [number, number][]);
-  };
-  const colorFor = (kind: number): ColorKey => {
-    if (kind === 5) return weighted([['blush', 3], ['cream', 2], ['petal', 2]] as [ColorKey, number][]);
-    return weighted(WREATH_COLORS);
-  };
-  for (const arc of arcs) {
-    const total = arc.n + arc.fill;
-    for (let i = 0; i < total; i++) {
-      const filler = i >= arc.n;
-      const s = filler ? (i - arc.n + 0.5) / arc.fill : i / (arc.n - 1);
-      const sj = clamp(s + (filler ? rand(-0.08, 0.08) : rand(-0.025, 0.025)), 0, 1);
-      const a = ((arc.a0 + (arc.a1 - arc.a0) * sj) * Math.PI) / 180;
-      // bell-shaped size along the arc, focal point at `focal`
-      const bell = Math.exp(-Math.pow((sj - arc.focal) / 0.32, 2));
-      const rank = filler ? bell * 0.45 : bell;
-      const kind = kindFor(rank);
-      const rowOut = filler ? rand(0.12, 0.22) * (chance(0.5) ? 1 : -1) : rand(-0.04, 0.04);
-      const ex = Math.cos(a) * (1 + rowOut);
-      const ey = Math.sin(a) * (1 + rowOut);
-      const pos = new THREE.Vector3(f.cx + ex * rx, f.cy + ey * ry, (filler ? -0.25 : 0.15) + bell * 0.35);
-      pos.x = clamp(pos.x, -f.viewHalfW + 0.35 * u, f.viewHalfW - 0.35 * u);
-      const scale = (0.2 + arc.big * (0.25 + 0.75 * rank)) * u * (KIND_SIZE[kind] > 1 ? 0.92 : 1);
-      // face the viewer, tilted outward along the arc normal, random twist
-      const out = new THREE.Vector3(ex, ey, 0).normalize();
-      const tilt = rand(0.3, 0.75);
-      const dir = new THREE.Vector3(0, 0, 1).multiplyScalar(Math.cos(tilt)).addScaledVector(out, Math.sin(tilt)).normalize();
-      const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
-      q.premultiply(new THREE.Quaternion().setFromAxisAngle(dir, rand(0, Math.PI * 2)));
-      slots.push({ pos, q, kind, scale, color: colorFor(kind) });
-    }
-  }
-  return slots;
-}
-
-/**
- * Fake translucency for petals: thin petal tissue glows a little when it faces away from the
- * light, and rims pick up a soft pink scatter. Cheap emissive term added in the fragment shader.
- */
-function addPetalGlow(mat: THREE.MeshPhysicalMaterial) {
+function addTranslucency(mat: THREE.MeshStandardMaterial) {
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
@@ -605,10 +244,9 @@ function addPetalGlow(mat: THREE.MeshPhysicalMaterial) {
       {
         vec3 vdir = normalize(vViewPosition);
         float facing = abs(dot(normalize(normal), vdir));
-        float rim = pow(1.0 - facing, 2.0);
-        totalEmissiveRadiance += diffuseColor.rgb * (0.035 + 0.16 * rim);
+        totalEmissiveRadiance += diffuseColor.rgb * (0.3 + 0.16 * (1.0 - facing));
       }`,
     );
   };
-  mat.customProgramCacheKey = () => 'petal-glow-v1';
+  mat.customProgramCacheKey = () => 'pressed-petal-v1';
 }

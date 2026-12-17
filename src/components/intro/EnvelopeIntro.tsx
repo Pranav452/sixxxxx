@@ -2,59 +2,80 @@
 
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { preload } from 'react-dom';
 
 import { story } from '@/content/story';
 import { sfx } from '@/lib/audio/sfx';
 import { bus } from '@/lib/bus';
+import { fxOccluder } from '@/lib/fx/occluder';
 import { useSite } from '@/lib/store';
 
 import { BackWall, EnvelopeDefs, FlapInner, FlapOuter, FlapShadow, Pocket } from './EnvelopeArt';
-import InvitationCard from './InvitationCard';
-import Motes from './Motes';
+import { EH, FLAP_TIP_Y, mulberry32 } from './geometry';
+import InvitationCard, { type CardOrient } from './InvitationCard';
+import s from './intro.module.css';
 import Petals, { type PetalsHandle } from './Petals';
 import PostageStamp from './PostageStamp';
-import { mulberry32 } from './geometry';
-import s from './intro.module.css';
-import { VELVET, cssUrl } from './textures';
-import { CrackLines, SEAL_PIECES, WaxSealArt } from './WaxSeal';
+import { TEX } from './textures';
+import { CrackLines, WaxSealArt } from './WaxSeal';
 
 gsap.registerPlugin(useGSAP);
 
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-type IntroWindow = Window & {
-  __lenis?: { stop?: () => void; start?: () => void; scrollTo?: (y: number, o?: object) => void };
-  __intro?: unknown;
-};
+type IntroWindow = Window & { __intro?: unknown };
 
-const CRUMBS = Array.from({ length: 12 }, (_, i) => {
+/** base rest angle of the envelope on the "table" */
+const REST_ROT = -1.4;
+/** how long the card stays up for reading before the book takes over (s) */
+const HOLD = 2.5;
+
+/** wax chips that snap off along the crack and skitter a little way over the paper */
+const CRUMBS = Array.from({ length: 7 }, (_, i) => {
   const r = mulberry32(300 + i);
-  const a = r() * Math.PI * 2;
-  return { a, d: 0.35 + r() * 0.55, s: 0.6 + r() * 0.9, rot: r() * 360, fall: 0.4 + r() * 0.9 };
+  const x = 0.18 + (i / 6) * 0.64 + (r() - 0.5) * 0.06; // along the crack, 0..1 across the seal
+  const side = x < 0.5 ? -1 : 1;
+  return {
+    x,
+    // the crack is a V: higher toward the sides
+    y: 0.1 - Math.abs(x - 0.5) * 0.6,
+    dx: side * (0.08 + r() * 0.22),
+    dy: (r() - 0.35) * 0.22,
+    s: 0.55 + r() * 0.7,
+    rot: r() * 360,
+  };
 });
 
-export default function EnvelopeIntro() {
+export interface EnvelopeIntroProps {
+  /** called right before `introDone` flips (the overlay keeps fading out after that) */
+  onExitStart?: () => void;
+  /** called once the overlay is fully gone */
+  onExited?: () => void;
+}
+
+export default function EnvelopeIntro({ onExitStart, onExited }: EnvelopeIntroProps) {
+  // the paper textures are the first thing she sees: fetch them with the HTML
+  preload(TEX.envelope, { as: 'image', fetchPriority: 'high' });
+  preload(TEX.liner, { as: 'image' });
+  preload(TEX.card, { as: 'image' });
   const uid = `iv${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const env = story.envelope;
+  const [orient, setOrient] = useState<CardOrient>('landscape');
 
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const motesWrap = useRef<HTMLDivElement>(null);
-  const eyebrowWrap = useRef<HTMLDivElement>(null);
   const hintWrap = useRef<HTMLDivElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const breath = useRef<HTMLDivElement>(null);
   const tilt = useRef<HTMLDivElement>(null);
-  const haloWrap = useRef<HTMLDivElement>(null);
-  const contact = useRef<HTMLDivElement>(null);
+  const shadow = useRef<HTMLDivElement>(null);
   const envelope = useRef<HTMLDivElement>(null);
   const backWall = useRef<HTMLDivElement>(null);
   const pocket = useRef<HTMLDivElement>(null);
   const flapShadow = useRef<HTMLDivElement>(null);
+  const sealLow = useRef<HTMLDivElement>(null);
   const flap = useRef<HTMLDivElement>(null);
-  const flapOuterFace = useRef<HTMLDivElement>(null);
-  const flapInnerFace = useRef<HTMLDivElement>(null);
   const flapOuterShade = useRef<SVGPathElement>(null);
   const flapInnerShade = useRef<SVGPathElement>(null);
   const sheen = useRef<HTMLDivElement>(null);
@@ -62,44 +83,40 @@ export default function EnvelopeIntro() {
   const stampBtn = useRef<HTMLButtonElement>(null);
   const sealBtn = useRef<HTMLButtonElement>(null);
   const sealPress = useRef<HTMLSpanElement>(null);
-  const sealGlow = useRef<HTMLSpanElement>(null);
-  const sealShadow = useRef<HTMLSpanElement>(null);
   const sealWhole = useRef<HTMLSpanElement>(null);
   const crack = useRef<HTMLSpanElement>(null);
-  const pieces = useRef<(HTMLSpanElement | null)[]>([]);
+  const pieceTop = useRef<HTMLSpanElement>(null);
+  const pieceLow = useRef<HTMLSpanElement>(null);
   const crumbs = useRef<(HTMLSpanElement | null)[]>([]);
   const card = useRef<HTMLDivElement>(null);
   const cardShade = useRef<HTMLDivElement>(null);
-  const cardGlow = useRef<HTMLDivElement>(null);
-  const cardTitle = useRef<HTMLParagraphElement>(null);
-  const flash = useRef<HTMLDivElement>(null);
   const petalsWrap = useRef<HTMLDivElement>(null);
-  const petalsBackWrap = useRef<HTMLDivElement>(null);
   const petals = useRef<PetalsHandle>(null);
-  const petalsBack = useRef<PetalsHandle>(null);
 
   const tl = useRef<gsap.core.Timeline | null>(null);
+  const safety = useRef(0);
   const started = useRef(false);
   const startedAt = useRef(0);
-  const finished = useRef(false);
   const burstDone = useRef(false);
+  const exitStarted = useRef(false);
+  const exited = useRef(false);
+  const orientRef = useRef<CardOrient>('landscape');
+  const cbs = useRef({ onExitStart, onExited });
+  useIsoLayoutEffect(() => {
+    cbs.current = { onExitStart, onExited };
+  });
 
-  /* ── lock page scroll while the invitation is on screen ─────────────── */
-  useEffect(() => {
-    const w = window as IntroWindow;
-    const html = document.documentElement;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
-    w.__lenis?.scrollTo?.(0, { immediate: true, force: true });
-    window.scrollTo(0, 0);
-    w.__lenis?.stop?.();
-    // Lenis may be created after us — keep it parked while we're up.
-    const iv = window.setInterval(() => w.__lenis?.stop?.(), 400);
-    return () => {
-      window.clearInterval(iv);
-      html.style.overflow = prev;
-      w.__lenis?.start?.();
+  /* ── portrait phones get a portrait card (it turns upright as it comes out) ── */
+  useIsoLayoutEffect(() => {
+    const pick = () => {
+      if (started.current) return;
+      const o: CardOrient = window.innerWidth / Math.max(1, window.innerHeight) < 0.85 ? 'portrait' : 'landscape';
+      orientRef.current = o;
+      setOrient(o);
     };
+    pick();
+    window.addEventListener('resize', pick);
+    return () => window.removeEventListener('resize', pick);
   }, []);
 
   /* ── park the card inside the envelope (scaled down to its slot) ─────── */
@@ -110,36 +127,45 @@ export default function EnvelopeIntro() {
     if (!e || !c) return;
     const W = e.offsetWidth;
     const H = e.offsetHeight;
-    const s0 = (0.9 * W) / c.offsetWidth;
-    const y0 = 0.095 * H + (s0 * c.offsetHeight) / 2 - H / 2;
-    gsap.set(c, { x: 0, y: y0, scale: s0, opacity: 1 });
+    const portrait = orientRef.current === 'portrait';
+    // visual (on-screen) size of the card while it lies in the envelope
+    const long = portrait ? c.offsetHeight : c.offsetWidth;
+    const s0 = (0.9 * W) / long;
+    const visH = s0 * (portrait ? c.offsetWidth : c.offsetHeight);
+    const y0 = 0.055 * H + visH / 2 - H / 2;
+    gsap.set(c, { x: 0, y: y0, scale: s0, rotation: portrait ? -90 : 0, opacity: 1 });
   }, []);
 
   useIsoLayoutEffect(() => {
     layoutCard();
     window.addEventListener('resize', layoutCard);
     return () => window.removeEventListener('resize', layoutCard);
-  }, [layoutCard]);
+  }, [layoutCard, orient]);
 
-  /* ── idle: tilt toward the cursor, sheen follows ────────────────────── */
+  /* ── idle: the envelope leans toward the cursor, the room light slides over the paper ── */
   const { contextSafe } = useGSAP(
     () => {
       const t = tilt.current;
       const band = sheenBand.current;
       if (!t || !band) return;
-      gsap.set(t, { transformPerspective: 1500 });
+      gsap.set(t, { transformPerspective: 1500, rotation: REST_ROT });
+      gsap.set(band, { xPercent: 4 });
       if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const rx = gsap.quickTo(t, 'rotationX', { duration: 1.5, ease: 'power3.out' });
-      const ry = gsap.quickTo(t, 'rotationY', { duration: 1.5, ease: 'power3.out' });
-      const bx = gsap.quickTo(band, 'xPercent', { duration: 1.5, ease: 'power3.out' });
+      const rx = gsap.quickTo(t, 'rotationX', { duration: 1.6, ease: 'power3.out' });
+      const ry = gsap.quickTo(t, 'rotationY', { duration: 1.6, ease: 'power3.out' });
+      const bx = gsap.quickTo(band, 'xPercent', { duration: 1.6, ease: 'power3.out' });
+      const sx = gsap.quickTo(shadow.current, 'x', { duration: 1.6, ease: 'power3.out' });
+      const sy = gsap.quickTo(shadow.current, 'y', { duration: 1.6, ease: 'power3.out' });
       const onMove = (e: PointerEvent) => {
         if (started.current) return;
         const px = e.clientX / window.innerWidth - 0.5;
         const py = e.clientY / window.innerHeight - 0.5;
-        rx(-py * 9);
-        ry(px * 12);
-        bx(-px * 11);
+        rx(-py * 7);
+        ry(px * 9);
+        bx(4 - px * 12);
+        sx(-px * 10);
+        sy(-py * 8);
       };
       window.addEventListener('pointermove', onMove, { passive: true });
       return () => window.removeEventListener('pointermove', onMove);
@@ -147,52 +173,82 @@ export default function EnvelopeIntro() {
     { scope: root },
   );
 
-  const finish = useCallback(() => {
-    if (finished.current) return;
-    finished.current = true;
+  /** the card has come to her: `opened`, pressed petals burst out from behind it, a soft chime */
+  const burst = useCallback(() => {
+    if (burstDone.current) return;
+    burstDone.current = true;
+    const o = fxOccluder.get();
+    const r = card.current?.getBoundingClientRect();
+    const x = o ? o.cx : r ? r.left + r.width / 2 : window.innerWidth / 2;
+    const y = o ? o.cy : r ? r.top + r.height / 2 : window.innerHeight / 2;
+    useSite.getState().setOpened(true);
+    bus.emit({ type: 'intro:opened' });
+    bus.emit({ type: 'flowers:burst', x, y });
+    sfx.play('chime', { volume: 0.75 });
+    // the overlay keeps catching taps until the hand-off (a tap hurries the card along, and nothing
+    // reaches the still-hidden book underneath)
+  }, []);
+
+  /** hand over to the app screen: `introDone` now, the overlay finishes fading on its own */
+  const handOff = useCallback(() => {
+    if (exitStarted.current) return;
+    exitStarted.current = true;
     const st = useSite.getState();
     if (!st.opened) st.setOpened(true);
     if (!burstDone.current) {
       burstDone.current = true;
       bus.emit({ type: 'flowers:burst' });
     }
+    if (root.current) root.current.style.pointerEvents = 'none';
+    cbs.current.onExitStart?.();
     st.setIntroDone(true);
   }, []);
 
-  /** setOpened + the flower burst from the envelope mouth (+ chime, light flash) */
-  const burst = useCallback(() => {
-    if (burstDone.current) return;
-    burstDone.current = true;
-    const r = pocket.current?.getBoundingClientRect();
-    const x = r ? r.left + r.width / 2 : window.innerWidth / 2;
-    const y = r ? r.top + r.height * 0.08 : window.innerHeight / 2;
-    useSite.getState().setOpened(true);
-    bus.emit({ type: 'intro:opened' });
-    bus.emit({ type: 'flowers:burst', x, y });
-    // behind the card (the mouth is behind it) so the petals frame it instead of covering it
-    petalsBack.current?.burst(x, y, window.innerWidth < 700 ? 64 : 96);
-    sfx.play('chime');
-    sfx.play('sparkle', { volume: 0.5, delay: 0.12 });
-    if (flash.current) gsap.set(flash.current, { x, y });
-    if (root.current) root.current.style.pointerEvents = 'none';
+  const finish = useCallback(() => {
+    handOff();
+    if (exited.current) return;
+    exited.current = true;
+    cbs.current.onExited?.();
+  }, [handOff]);
+
+  /* the card hides the petals that fly behind it (a depth-only plane in the FX scene) */
+  const syncOccluder = useCallback(() => {
+    const c = card.current;
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    const sc = Number(gsap.getProperty(c, 'scale')) || 1;
+    const rot = (Number(gsap.getProperty(c, 'rotation')) || 0) + REST_ROT;
+    fxOccluder.set({ cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: c.offsetWidth * sc * 0.975, h: c.offsetHeight * sc * 0.975, rot });
   }, []);
+  const startOccluder = useCallback(() => {
+    gsap.ticker.remove(syncOccluder);
+    gsap.ticker.add(syncOccluder);
+    syncOccluder();
+  }, [syncOccluder]);
+  const stopOccluder = useCallback(() => {
+    gsap.ticker.remove(syncOccluder);
+    fxOccluder.set(null);
+  }, [syncOccluder]);
+  useEffect(() => stopOccluder, [stopOccluder]);
+  useEffect(() => () => window.clearTimeout(safety.current), []);
 
   const applyFlap = useCallback((a: number) => {
     const f = flap.current;
     if (!f) return;
-    f.style.zIndex = a > 90 ? '2' : '6';
+    f.style.zIndex = a > 90 ? '2' : '7';
     const up = Math.sin((Math.min(a, 90) * Math.PI) / 180);
-    flapOuterShade.current?.setAttribute('opacity', (up * 0.12).toFixed(3));
+    flapOuterShade.current?.setAttribute('opacity', (up * 0.1).toFixed(3));
     const t = Math.max(0, Math.min(1, (a - 90) / 90));
-    flapInnerShade.current?.setAttribute('opacity', (0.06 + 0.8 * Math.pow(1 - t, 1.5)).toFixed(3));
+    flapInnerShade.current?.setAttribute('opacity', (0.04 + 0.78 * Math.pow(1 - t, 1.6)).toFixed(3));
   }, []);
 
   /* ── the opening sequence ───────────────────────────────────────────── */
-  const open = contextSafe(() => {
+  // (built inside the gsap context at call time, so every tween is reverted if we unmount)
+  const sequence = () => {
     const now = performance.now();
     if (started.current) {
-      // a second click fast-forwards
-      if (now - startedAt.current > 350 && tl.current) tl.current.timeScale(3.2);
+      // a second tap hurries it along
+      if (now - startedAt.current > 350 && tl.current) tl.current.timeScale(3);
       return;
     }
     const e = envelope.current;
@@ -201,62 +257,74 @@ export default function EnvelopeIntro() {
     if (!e || !c || !pl) return;
     started.current = true;
     startedAt.current = now;
+    root.current?.setAttribute('data-busy', '');
     try {
       sfx.unlock();
     } catch {
       /* audio is optional */
     }
-    window.setTimeout(finish, 11000); // never strand her behind the overlay
+    safety.current = window.setTimeout(finish, 14000); // never strand her behind the overlay
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const portrait = orientRef.current === 'portrait';
     const vh = window.innerHeight;
     const H = e.offsetHeight;
-    const s0 = Number(gsap.getProperty(c, 'scale')) || 0.8;
-    const hs = s0 * c.offsetHeight;
+    const s0 = Number(gsap.getProperty(c, 'scale')) || 0.7;
+    const hs = s0 * (portrait ? c.offsetWidth : c.offsetHeight);
     const pr = pl.getBoundingClientRect();
     const rigCY = pr.top + pr.height / 2;
-    const targetCY = vh * 0.47;
+    const targetCY = vh * (portrait ? 0.5 : 0.49);
+    // the open flap stands above the envelope: bring the envelope down just enough to keep it on screen
+    const flapH = (FLAP_TIP_Y / EH) * H * 1.03;
+    const lift = Math.max(0, Math.min(vh * 0.2, 22 - (pr.top - flapH)));
 
-    const faces = [flapOuterFace.current, flapInnerFace.current];
-    const envLayers = [backWall.current, pocket.current, flapShadow.current, ...faces, sheen.current, stampBtn.current, sealBtn.current];
-    const stageBits = [stage.current, motesWrap.current, eyebrowWrap.current, hintWrap.current];
+    const envLayers = [
+      shadow.current,
+      backWall.current,
+      pocket.current,
+      flapShadow.current,
+      sealLow.current,
+      flap.current,
+      sheen.current,
+      stampBtn.current,
+      sealBtn.current,
+    ];
 
     if (breath.current) breath.current.style.animationPlayState = 'paused';
 
-    const T = gsap.timeline({ onComplete: finish });
+    const T = gsap.timeline();
     tl.current = T;
 
     if (reduced) {
       T.to(envLayers, { opacity: 0, duration: 0.5, ease: 'power1.out' }, 0)
-        .to([haloWrap.current, contact.current, hintWrap.current], { opacity: 0, duration: 0.5 }, 0)
-        .set(c, { zIndex: 12, y: targetCY - rigCY, scale: 1, opacity: 0 }, 0)
+        .to(hintWrap.current, { opacity: 0, duration: 0.4 }, 0)
+        .set(c, { zIndex: 12, y: targetCY - rigCY, scale: 1, rotation: -REST_ROT, opacity: 0 }, 0)
         .set(cardShade.current, { opacity: 0 }, 0)
-        .to(c, { opacity: 1, duration: 0.5 }, 0.25)
-        .call(burst, undefined, 0.6)
-        .to(stageBits, { opacity: 0, duration: 0.7 }, 1.3)
-        .to(c, { opacity: 0, duration: 0.6 }, 1.9)
-        .to([petalsWrap.current, petalsBackWrap.current], { opacity: 0, duration: 0.5 }, 2.0);
+        .to(c, { opacity: 1, duration: 0.6 }, 0.3)
+        .call(startOccluder, undefined, 0.6)
+        .call(burst, undefined, 0.7)
+        .call(handOff, undefined, 0.7 + HOLD)
+        .to(c, { opacity: 0, duration: 0.7 }, 0.7 + HOLD)
+        .call(stopOccluder, undefined, 0.7 + HOLD + 0.35)
+        .to(stage.current, { opacity: 0, duration: 0.8 }, 0.7 + HOLD)
+        .call(finish, undefined, 0.7 + HOLD + 0.85);
       return;
     }
 
-    // calm the idle motion
+    // settle the idle motion
     T.to(tilt.current, { rotationX: 0, rotationY: 0, duration: 0.6, ease: 'power2.out' }, 0)
-      .to(hintWrap.current, { opacity: 0, y: 8, duration: 0.45, ease: 'power2.out' }, 0)
-      // the open flap rises over the eyebrow line → let it go as the flap lifts
-      .to(eyebrowWrap.current, { opacity: 0, y: -8, duration: 0.5, ease: 'power2.in' }, 0.36)
-      .to(sheen.current, { opacity: 0, duration: 0.7 }, 0.3);
+      .to(shadow.current, { x: 0, y: 0, duration: 0.6, ease: 'power2.out' }, 0)
+      .to(hintWrap.current, { opacity: 0, y: 8, duration: 0.4, ease: 'power2.out' }, 0)
+      .to(sheen.current, { opacity: 0, duration: 0.6 }, 0.2);
 
     // 1 · the seal is pressed…
-    T.to(sealPress.current, { scale: 0.91, duration: 0.13, ease: 'power2.in' }, 0)
-      .to(sealShadow.current, { scale: 0.9, x: '-2%', y: '-3%', duration: 0.13, ease: 'power2.in' }, 0)
-      .to(e, { y: 2.5, duration: 0.13, ease: 'power2.in' }, 0);
+    T.to(sealPress.current, { scale: 0.93, duration: 0.13, ease: 'power2.in' }, 0).to(e, { y: 2, duration: 0.13, ease: 'power2.in' }, 0);
 
-    // 2 · …and cracks
+    // 2 · …and cracks along the edge of the flap
     T.call(() => sfx.play('seal'), undefined, 0.13)
       .to(crack.current, { opacity: 1, duration: 0.04, ease: 'none' }, 0.13)
-      .to(sealPress.current, { scale: 1, duration: 0.55, ease: 'elastic.out(1, 0.42)' }, 0.15)
-      .to(e, { y: 0, duration: 0.6, ease: 'elastic.out(1, 0.5)' }, 0.15)
-      .to(sealGlow.current, { opacity: 0, duration: 0.25 }, 0.13);
+      .to(sealPress.current, { scale: 1, duration: 0.5, ease: 'elastic.out(1, 0.45)' }, 0.15)
+      .to(e, { y: 0, duration: 0.55, ease: 'elastic.out(1, 0.5)' }, 0.15);
 
     const sealPx = sealBtn.current?.offsetWidth ?? 120;
     crumbs.current.forEach((el, i) => {
@@ -264,46 +332,24 @@ export default function EnvelopeIntro() {
       const k = CRUMBS[i];
       T.fromTo(
         el,
-        { opacity: 1, x: 0, y: 0, scale: k.s, rotation: k.rot },
+        { opacity: 1, x: (k.x - 0.5) * sealPx, y: k.y * sealPx, scale: k.s, rotation: k.rot },
         {
-          x: Math.cos(k.a) * sealPx * k.d,
-          y: Math.sin(k.a) * sealPx * k.d * 0.6 + sealPx * k.fall,
-          rotation: k.rot + 240,
-          opacity: 0,
-          duration: 0.75 + k.fall * 0.3,
-          ease: 'power2.out',
+          x: (k.x - 0.5 + k.dx) * sealPx,
+          y: (k.y + k.dy) * sealPx,
+          rotation: k.rot + (k.dx > 0 ? 160 : -160),
+          duration: 0.42,
+          ease: 'power3.out',
         },
-        0.15,
-      );
+        0.14,
+      ).to(el, { opacity: 0, duration: 0.5, ease: 'power1.in' }, 0.75);
     });
 
-    // 3 · it splits into three pieces that tumble away
-    T.set([sealWhole.current, crack.current], { opacity: 0 }, 0.22)
-      .set(pieces.current, { opacity: 1 }, 0.22)
-      .to(sealShadow.current, { opacity: 0, duration: 0.25 }, 0.2);
-    pieces.current.forEach((p, i) => {
-      if (!p) return;
-      const [dx, dy] = SEAL_PIECES[i].dir;
-      const side = dx >= 0 ? 1 : -1;
-      T.set(p, { transformPerspective: 500 }, 0.22)
-        .to(p, { x: dx * sealPx * 0.1, y: dy * sealPx * 0.1, rotation: side * 9, duration: 0.2, ease: 'power2.out' }, 0.22)
-        .to(
-          p,
-          {
-            x: `+=${dx * sealPx * (0.7 + i * 0.25)}`,
-            y: `+=${vh * 0.95}`,
-            rotation: `+=${side * (110 + i * 60)}`,
-            rotationX: 55 + i * 30,
-            rotationY: side * (20 + i * 15),
-            duration: 1.05,
-            ease: 'power1.in',
-          },
-          0.38 + i * 0.04,
-        );
-    });
+    // 3 · the seal is now two pieces: one on the flap, one on the envelope
+    T.set([sealWhole.current, crack.current], { opacity: 0 }, 0.3).set([pieceTop.current, pieceLow.current], { opacity: 1 }, 0.3);
 
-    // 4 · the flap swings open
-    T.call(() => sfx.play('paper'), undefined, 0.42)
+    // 4 · the flap swings open (the upper half of the seal rides along)
+    if (lift > 0) T.to(tilt.current, { y: lift, duration: 1.0, ease: 'power2.inOut' }, 0.26);
+    T.call(() => sfx.play('paper'), undefined, 0.34)
       .to(
         flap.current,
         {
@@ -312,70 +358,63 @@ export default function EnvelopeIntro() {
           ease: 'power2.inOut',
           onUpdate: () => applyFlap(Number(gsap.getProperty(flap.current, 'rotationX')) || 0),
         },
-        0.42,
+        0.34,
       )
-      .to(flapShadow.current, { opacity: 0, y: 10, duration: 0.45, ease: 'power1.in' }, 0.42)
+      .to(flapShadow.current, { opacity: 0, duration: 0.4, ease: 'power1.in' }, 0.34)
       .call(
         () => {
           const r = pocket.current?.getBoundingClientRect();
-          if (r) petals.current?.spill(r.left + r.width / 2, r.top + r.height * 0.04, r.width, window.innerWidth < 700 ? 12 : 18);
+          if (r) petals.current?.spill(r.left + r.width / 2, r.top + r.height * 0.05, r.width, window.innerWidth < 700 ? 6 : 9);
         },
         undefined,
-        0.98,
+        0.95,
       );
 
-    // 5 · the card rises out; the envelope sinks to make room
-    const T_RISE = 1.12;
+    // 5 · the card slides up out of the envelope; the envelope sinks to make room
+    const T_RISE = 1.22;
     const A = 0.42 * H;
-    const c1 = -H / 2 + 0.025 * H - hs / 2;
-    T.to([e, haloWrap.current, contact.current], { y: A, duration: 1.1, ease: 'power2.inOut' }, T_RISE)
+    const c1 = -H / 2 + 0.02 * H - hs / 2;
+    T.to(e, { y: A, duration: 1.1, ease: 'power2.inOut' }, T_RISE)
+      .to(shadow.current, { y: A, duration: 1.1, ease: 'power2.inOut' }, T_RISE)
       .to(c, { y: c1, duration: 1.1, ease: 'power2.inOut' }, T_RISE)
-      .to(c, { rotation: -0.7, duration: 0.55, ease: 'sine.inOut', yoyo: true, repeat: 1 }, T_RISE)
+      .to(c, { x: '+=1.5', duration: 0.55, ease: 'sine.inOut', yoyo: true, repeat: 1 }, T_RISE)
       .to(cardShade.current, { opacity: 0, duration: 1.0, ease: 'power1.in' }, T_RISE + 0.1)
       .call(() => sfx.play('paper', { volume: 0.5, detune: 350 }), undefined, T_RISE + 0.08);
 
-    // 6 · free of the envelope → flowers burst from its mouth, the card comes to her
-    //     (the envelope parts fall away on their own transforms so the card's path stays clean)
+    // 6 · free of the envelope: petals, and the card comes to her (turning upright on phones)
     const T_FWD = T_RISE + 1.1;
-    const cT = targetCY - rigCY - A;
-    const fallers = [
-      backWall.current,
-      pocket.current,
-      flapShadow.current,
-      flap.current,
-      sheen.current,
-      stampBtn.current,
-      sealBtn.current,
-      haloWrap.current,
-      contact.current,
-    ];
+    const cT = targetCY - rigCY - lift - A;
     T.set(c, { zIndex: 12 }, T_FWD)
-      .call(burst, undefined, T_FWD + 0.06)
-      .fromTo(flash.current, { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1, duration: 0.4, ease: 'power2.out' }, T_FWD + 0.06)
-      .to(flash.current, { opacity: 0, duration: 1.3, ease: 'power2.inOut' }, T_FWD + 0.5)
-      .to(c, { y: cT, scale: 1, duration: 0.95, ease: 'power3.inOut' }, T_FWD)
-      .to(fallers, { y: `+=${0.75 * H}`, duration: 1.0, ease: 'power2.in' }, T_FWD + 0.05)
-      .to(envLayers, { opacity: 0, duration: 0.8, ease: 'power1.in' }, T_FWD + 0.2)
-      .to([haloWrap.current, contact.current], { opacity: 0, duration: 0.7 }, T_FWD)
-      .to(cardGlow.current, { opacity: 1, duration: 0.9, ease: 'power2.out' }, T_FWD + 0.2)
-      .to(cardTitle.current, { backgroundPosition: '100% 50%', duration: 1.7, ease: 'power2.inOut' }, T_FWD + 0.45);
+      .call(startOccluder, undefined, T_FWD)
+      .call(burst, undefined, T_FWD + 0.72)
+      .to(c, { y: cT, scale: 1, rotation: -REST_ROT, duration: 1.0, ease: 'power3.inOut' }, T_FWD)
+      .to(envLayers, { y: `+=${0.7 * H}`, duration: 1.0, ease: 'power2.in' }, T_FWD + 0.05)
+      .to(envLayers, { opacity: 0, duration: 0.75, ease: 'power1.in' }, T_FWD + 0.2)
+      // re-raster the card crisply at its final size
+      .call(() => c.style.setProperty('will-change', 'auto'), undefined, T_FWD + 1.02);
 
-    // 7 · the stage dissolves into the site; the card drifts toward her and melts away
-    const T_PEAK = T_FWD + 0.95;
-    T.to(motesWrap.current, { opacity: 0, duration: 0.8 }, T_PEAK - 0.4)
-      .to(stage.current, { opacity: 0, scale: 1.07, duration: 1.25, ease: 'power2.inOut' }, T_PEAK)
-      .to(cardGlow.current, { opacity: 0, duration: 0.5 }, T_PEAK + 0.55)
-      .to(c, { scale: 1.5, y: `-=${vh * 0.16}`, rotationX: 14, duration: 0.9, ease: 'power2.in' }, T_PEAK + 0.6)
-      .to(c, { filter: 'blur(18px)', duration: 0.6, ease: 'power1.in' }, T_PEAK + 0.68)
-      .to(c, { opacity: 0, duration: 0.62, ease: 'power2.in' }, T_PEAK + 0.86)
-      .to([petalsWrap.current, petalsBackWrap.current], { opacity: 0, duration: 0.6, ease: 'power1.in' }, T_PEAK + 1.0);
+    // 7 · a moment to read it (the card breathes in her hands), then the book takes over
+    const T_OUT = T_FWD + 1.0 + HOLD;
+    T.to(c, { y: `-=${Math.round(vh * 0.006)}`, rotation: `+=0.35`, duration: HOLD / 2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, T_FWD + 1.0);
+    T.call(handOff, undefined, T_OUT)
+      .to(c, { scale: 0.92, y: `+=${vh * 0.015}`, opacity: 0, duration: 0.75, ease: 'power2.in' }, T_OUT)
+      .call(stopOccluder, undefined, T_OUT + 0.68)
+      .to(stage.current, { opacity: 0, duration: 0.8, ease: 'power1.inOut' }, T_OUT + 0.05)
+      .to(petalsWrap.current, { opacity: 0, duration: 0.8 }, T_OUT + 0.4)
+      .call(finish, undefined, T_OUT + 0.9);
+  };
+  const sequenceRef = useRef(sequence);
+  useIsoLayoutEffect(() => {
+    sequenceRef.current = sequence;
   });
+  const open = useCallback(() => contextSafe(() => sequenceRef.current())(), [contextSafe]);
 
   /* Enter / Space anywhere opens it too */
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Enter' || ev.key === ' ') {
-        if (document.activeElement && document.activeElement !== document.body && document.activeElement !== sealBtn.current) return;
+        const a = document.activeElement;
+        if (a && a !== document.body && a !== sealBtn.current && !root.current?.contains(a)) return;
         ev.preventDefault();
         open();
       }
@@ -403,52 +442,23 @@ export default function EnvelopeIntro() {
     };
   }, [open]);
 
-  const onStageClick = () => {
-    if (started.current) open();
-  };
-
   return (
     <div
       ref={root}
       className={s.root}
+      data-orient={orient}
       role="dialog"
       aria-modal="true"
-      aria-label={`An invitation for ${env.to}`}
-      onClick={onStageClick}
+      aria-label={`A letter for ${env.to}`}
+      onClick={() => started.current && open()}
     >
-      <div ref={stage} className={s.stage}>
-        <div className={s.velvet} style={{ backgroundImage: cssUrl(VELVET) }} />
-        <div className={s.spot} />
-        <div className={s.spotBreath} />
-        <div className={s.beamWrap}>
-          <div className={s.beam} />
-        </div>
-        <div className={s.vignette} />
-      </div>
-
-      <div ref={motesWrap} className={s.fadeWrap}>
-        <Motes className={s.motes} />
-      </div>
-
-      <div ref={flash} className={s.flash} />
-
-      <div ref={petalsBackWrap} className={s.fadeWrap}>
-        <Petals className={s.motes} ref={petalsBack} />
-      </div>
-
-      <div ref={eyebrowWrap} className={s.fadeWrap}>
-        <p className={s.eyebrow}>{env.toLine}</p>
-      </div>
+      <div ref={stage} className={s.stage} />
 
       <div ref={place} className={s.place}>
         <div className={s.enter}>
           <div ref={breath} className={s.breath}>
             <div ref={tilt} className={s.tilt}>
-              <div ref={haloWrap} className={s.haloWrap}>
-                <div className={s.halo} />
-              </div>
-              <div ref={contact} className={s.contact} />
-
+              <div ref={shadow} className={s.shadow} />
               <div ref={envelope} className={s.envelope} onClick={(ev) => (ev.stopPropagation(), open())}>
                 <EnvelopeDefs uid={uid} />
 
@@ -457,15 +467,14 @@ export default function EnvelopeIntro() {
                 </div>
 
                 <div ref={card} className={s.card}>
-                  <div ref={cardGlow} className={s.cardGlow} />
                   <InvitationCard
                     uid={`${uid}-card`}
+                    orient={orient}
                     lead={env.card.lead}
                     title={env.card.title}
                     date={env.card.date}
                     foot={env.card.foot}
                     shadeRef={cardShade}
-                    titleRef={cardTitle}
                   />
                 </div>
 
@@ -477,11 +486,20 @@ export default function EnvelopeIntro() {
                   <FlapShadow uid={uid} className={s.layer} />
                 </div>
 
+                <div ref={sealLow} className={`${s.layer} ${s.sealLow}`}>
+                  <span ref={pieceLow} className={s.piece}>
+                    <WaxSealArt uid={`${uid}-pl`} text={env.seal} piece="bottom" />
+                  </span>
+                </div>
+
                 <div ref={flap} className={s.flap}>
-                  <div ref={flapOuterFace} className={s.face}>
-                    <FlapOuter uid={uid} className={s.layer} name={env.to} shadeRef={flapOuterShade} />
+                  <div className={s.face}>
+                    <FlapOuter uid={uid} className={s.layer} note={env.toLine} shadeRef={flapOuterShade} />
+                    <span ref={pieceTop} className={s.piece}>
+                      <WaxSealArt uid={`${uid}-pt`} text={env.seal} piece="top" />
+                    </span>
                   </div>
-                  <div ref={flapInnerFace} className={`${s.face} ${s.faceInner}`}>
+                  <div className={`${s.face} ${s.faceInner}`}>
                     <FlapInner uid={uid} className={s.layer} shadeRef={flapInnerShade} />
                   </div>
                 </div>
@@ -495,49 +513,28 @@ export default function EnvelopeIntro() {
                   type="button"
                   className={s.stamp}
                   tabIndex={-1}
-                  aria-label="Open the invitation"
+                  aria-label="Open the letter"
                   onClick={(ev) => (ev.stopPropagation(), open())}
                 >
-                  <PostageStamp
-                    uid={`${uid}-st`}
-                    value={env.stamp.value}
-                    label={env.stamp.label}
-                    postmark={env.stamp.postmark}
-                  />
+                  <PostageStamp uid={`${uid}-st`} value={env.stamp.value} label={env.stamp.label} postmark={env.stamp.postmark} />
                 </button>
 
                 <button
                   ref={sealBtn}
                   type="button"
                   className={s.seal}
-                  aria-label="Open the invitation"
+                  aria-label={`Break the seal: ${env.seal}`}
                   onClick={(ev) => (ev.stopPropagation(), open())}
                 >
                   <span className={s.sealEnter}>
                     <span className={s.sealHover}>
                       <span ref={sealPress} className={s.sealPress}>
-                        <span ref={sealGlow} className={s.sealGlow}>
-                          <span className={s.sealGlowPulse} />
-                        </span>
-                        <span ref={sealShadow} className={s.sealShadow} />
                         <span ref={sealWhole} className={s.sealArt}>
                           <WaxSealArt uid={`${uid}-w`} text={env.seal} />
                         </span>
                         <span ref={crack} className={s.crack}>
                           <CrackLines uid={`${uid}-c`} />
                         </span>
-                        {SEAL_PIECES.map((p, i) => (
-                          <span
-                            key={i}
-                            ref={(el) => {
-                              pieces.current[i] = el;
-                            }}
-                            className={s.piece}
-                            style={{ transformOrigin: p.origin }}
-                          >
-                            <WaxSealArt uid={`${uid}-p${i}`} text={env.seal} piece={i} />
-                          </span>
-                        ))}
                         {CRUMBS.map((_, i) => (
                           <span
                             key={i}
@@ -559,14 +556,26 @@ export default function EnvelopeIntro() {
       </div>
 
       <div ref={petalsWrap} className={s.fadeWrap}>
-        <Petals className={s.motes} ref={petals} />
+        <Petals className={s.fill} ref={petals} />
       </div>
 
       <div ref={hintWrap} className={s.fadeWrap}>
-        <div className={s.hint}>
-          <span className={s.hintDot} />
-          <p className={s.hintText}>{env.hint}</p>
-        </div>
+        <p className={s.hint}>
+          <svg className={s.hintArrow} viewBox="0 0 32 30" aria-hidden="true">
+            <g transform="translate(32 0) scale(-1 1)">
+              <path d="M28 26c-7.5-1.6-14.4-7.4-17.6-17.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <path
+                d="M5.6 13.6c1.6-2.6 3.2-5.6 4.6-9.2 2.2 2.8 5 4.8 8.2 6.2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          </svg>
+          <span className={s.hintText}>{env.hint}</span>
+        </p>
       </div>
     </div>
   );

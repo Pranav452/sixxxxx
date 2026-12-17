@@ -1,0 +1,220 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  html.p body { background: #f1ece3; }
+  svg { display: block; }
+</style>
+<script>
+  if (location.hash.includes('preview')) document.documentElement.classList.add('p');
+  if (location.hash.includes('shadow')) addEventListener('DOMContentLoaded', () => {
+    const svg = document.getElementById('rose');
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('filter', 'url(#shadowify)');
+    [...svg.childNodes].filter((n) => n.nodeName !== 'defs').forEach((n) => g.appendChild(n));
+    svg.appendChild(g);
+  });
+</script>
+</head>
+<body>
+<svg id="rose" width="220" height="650" viewBox="0 0 220 650" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- dried petals: fine creases running along the petal (vertical) + a few big crumples, lit from the upper left -->
+    <filter id="crinkle" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.16 0.035" numOctaves="3" seed="11" result="fine" />
+      <feTurbulence type="fractalNoise" baseFrequency="0.03 0.03" numOctaves="2" seed="5" result="big" />
+      <feComposite in="fine" in2="big" operator="arithmetic" k1="0" k2="0.4" k3="0.9" k4="-0.15" result="n" />
+      <feDiffuseLighting in="n" surfaceScale="3" diffuseConstant="0.66" lighting-color="#ffffff" result="l">
+        <feDistantLight azimuth="225" elevation="50" />
+      </feDiffuseLighting>
+      <feBlend in="l" in2="SourceGraphic" mode="soft-light" result="m" />
+      <feComposite in="m" in2="SourceAlpha" operator="in" />
+    </filter>
+    <filter id="crinkleLeaf" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.07 0.06" numOctaves="4" seed="4" result="n" />
+      <feDiffuseLighting in="n" surfaceScale="3.4" diffuseConstant="0.66" lighting-color="#ffffff" result="l">
+        <feDistantLight azimuth="225" elevation="50" />
+      </feDiffuseLighting>
+      <feBlend in="l" in2="SourceGraphic" mode="soft-light" result="m" />
+      <feComposite in="m" in2="SourceAlpha" operator="in" />
+    </filter>
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="3" result="w" />
+      <feDisplacementMap in="SourceGraphic" in2="w" scale="5" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+    <filter id="wobbleFine" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.11" numOctaves="2" seed="8" result="w" />
+      <feDisplacementMap in="SourceGraphic" in2="w" scale="2.6" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+    <filter id="shadowify" x="-10%" y="-10%" width="120%" height="120%">
+      <feFlood flood-color="#261a12" result="c" />
+      <feComposite in="c" in2="SourceAlpha" operator="in" result="s" />
+      <feGaussianBlur in="s" stdDeviation="2.4" />
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.4" /></filter>
+    <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" /></filter>
+    <filter id="hair" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.45" /></filter>
+    <filter id="edge" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.9" /></filter>
+
+    <linearGradient id="stem" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8d8456" />
+      <stop offset="0.45" stop-color="#6a6340" />
+      <stop offset="1" stop-color="#3f3b26" />
+    </linearGradient>
+    <!-- bud gradients (in user space of the bud group, 0..160 × 0..172) -->
+    <radialGradient id="gBack" gradientUnits="userSpaceOnUse" cx="60" cy="40" r="130">
+      <stop offset="0" stop-color="#6e141c" />
+      <stop offset="0.6" stop-color="#4a0b11" />
+      <stop offset="1" stop-color="#2c0509" />
+    </radialGradient>
+    <radialGradient id="gInner" gradientUnits="userSpaceOnUse" cx="70" cy="22" r="60">
+      <stop offset="0" stop-color="#93262f" />
+      <stop offset="0.7" stop-color="#5f0f17" />
+      <stop offset="1" stop-color="#3a070c" />
+    </radialGradient>
+    <radialGradient id="gD" gradientUnits="userSpaceOnUse" cx="96" cy="64" r="110">
+      <stop offset="0" stop-color="#8d2530" />
+      <stop offset="0.45" stop-color="#66121a" />
+      <stop offset="1" stop-color="#2c0508" />
+    </radialGradient>
+    <radialGradient id="gC" gradientUnits="userSpaceOnUse" cx="42" cy="78" r="118">
+      <stop offset="0" stop-color="#a42c37" />
+      <stop offset="0.35" stop-color="#7c1822" />
+      <stop offset="0.8" stop-color="#440911" />
+      <stop offset="1" stop-color="#2a0408" />
+    </radialGradient>
+    <linearGradient id="gLip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d77b82" />
+      <stop offset="1" stop-color="#9c2b35" />
+    </linearGradient>
+    <radialGradient id="budShade" gradientUnits="userSpaceOnUse" cx="52" cy="50" r="150">
+      <stop offset="0" stop-color="#000" stop-opacity="0" />
+      <stop offset="0.55" stop-color="#000" stop-opacity="0" />
+      <stop offset="1" stop-color="#160103" stop-opacity="0.6" />
+    </radialGradient>
+    <linearGradient id="sepal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d5733" />
+      <stop offset="1" stop-color="#3a361e" />
+    </linearGradient>
+    <linearGradient id="leafA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f8858" />
+      <stop offset="0.5" stop-color="#6c6440" />
+      <stop offset="1" stop-color="#4a4228" />
+    </linearGradient>
+    <linearGradient id="leafB" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#857e50" />
+      <stop offset="0.55" stop-color="#655e3a" />
+      <stop offset="1" stop-color="#433c23" />
+    </linearGradient>
+    <linearGradient id="leafUnder" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b5af82" />
+      <stop offset="1" stop-color="#8a845a" />
+    </linearGradient>
+
+    <!-- bud silhouette (local coords) -->
+    <path id="sil" d="M80 172 C 60 168 40 150 30 126 C 18 98 11 66 13 44 C 15 30 21 22 28 24 C 32 25 34 28 35 32 C 46 16 62 6 82 6 C 102 6 118 16 126 32 C 127 28 129 25 132 24 C 139 22 145 30 147 44 C 150 66 142 98 130 126 C 120 150 100 168 80 172 Z" />
+    <clipPath id="budClip"><use href="#sil" /></clipPath>
+  </defs>
+
+  <!-- ───── stem ───── -->
+  <g>
+    <path d="M112 200 C 115 290 101 390 97 470 C 94 540 99 590 105 640" fill="none" stroke="#3a3622" stroke-width="7.2" stroke-linecap="round" />
+    <path d="M112 200 C 115 290 101 390 97 470 C 94 540 99 590 105 640" fill="none" stroke="url(#stem)" stroke-width="5.6" stroke-linecap="round" />
+    <path d="M110.6 204 C 113.2 290 99.4 390 95.6 470 C 92.6 540 97.6 590 103.6 638" fill="none" stroke="#b6ab78" stroke-width="1.1" stroke-linecap="round" opacity="0.7" filter="url(#hair)" />
+    <g fill="#6a3b26" stroke="#4a2516" stroke-width="0.5">
+      <path d="M114.4 258 L 125 250 L 113.6 266 Z" />
+      <path d="M100 430 L 89 423 L 99.6 438 Z" />
+      <path d="M96 530 L 106.4 524 L 96.4 538 Z" />
+      <path d="M100 595 L 89.5 590 L 100.6 602 Z" />
+    </g>
+  </g>
+
+  <g filter="url(#wobbleFine)">
+  <!-- ───── leaves ───── -->
+  <g filter="url(#crinkleLeaf)">
+    <path d="M108 318 C 96 314 84 310 74 304" fill="none" stroke="#5a5432" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M76 306
+             C 62 310 46 306 36 296 L 33 298 L 30 288 L 27 289 L 24 278 L 21 277 L 20 266 L 17 264
+             C 18 252 22 242 28 234
+             L 31 238 L 36 232 L 39 237 L 45 232 L 47 238 L 54 235 L 55 242 L 62 242 L 61 249 L 68 251 L 66 257 L 73 261 L 70 267 L 77 272 L 73 277 L 79 283 L 75 287
+             C 80 294 80 301 76 306 Z"
+          fill="url(#leafA)" stroke="#5a4d2e" stroke-width="0.6" stroke-opacity="0.6" />
+    <path d="M76 305 C 60 284 42 262 28 236" fill="none" stroke="#c0b98a" stroke-width="1.1" opacity="0.7" />
+    <g fill="none" stroke="#b3ab7a" stroke-width="0.7" opacity="0.5">
+      <path d="M66 292 C 58 294 48 292 40 286" />
+      <path d="M58 280 C 50 282 40 278 32 270" />
+      <path d="M50 267 C 42 268 34 263 27 256" />
+      <path d="M43 254 C 36 254 30 250 24 243" />
+      <path d="M68 290 C 70 282 72 276 72 270" />
+      <path d="M58 276 C 62 268 62 260 62 252" />
+      <path d="M50 262 C 52 254 52 248 50 242" />
+    </g>
+    <path d="M36 296 C 28 286 20 272 17 264" fill="none" stroke="#5b3f22" stroke-width="2.4" opacity="0.55" filter="url(#hair)" />
+    <path d="M28 234 C 22 242 18 252 17 264" fill="none" stroke="#5b3f22" stroke-width="1.6" opacity="0.4" filter="url(#hair)" />
+  </g>
+
+  <g filter="url(#crinkleLeaf)">
+    <path d="M99 388 C 109 384 121 380 131 374" fill="none" stroke="#5a5432" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M129 376
+             C 143 366 161 362 177 364 L 179 368 L 187 366 L 188 371 L 195 372 L 194 377 L 200 381 L 197 385
+             C 195 396 187 406 173 410
+             L 171 406 L 164 410 L 162 405 L 155 408 L 154 402 L 147 403 L 147 397 L 140 396 L 141 390 L 134 388 L 136 383
+             C 132 381 130 379 129 376 Z"
+          fill="url(#leafB)" stroke="#5a4d2e" stroke-width="0.6" stroke-opacity="0.6" />
+    <path d="M132 379 C 151 374 173 372 197 383 C 187 390 171 394 157 393 C 147 392 138 387 132 379 Z" fill="url(#leafUnder)" opacity="0.85" />
+    <path d="M130 377 C 151 380 173 382 198 382" fill="none" stroke="#cfc89a" stroke-width="1" opacity="0.7" />
+    <g fill="none" stroke="#a8a070" stroke-width="0.7" opacity="0.5">
+      <path d="M147 380 C 151 388 155 394 157 402" />
+      <path d="M161 381 C 165 390 167 396 167 404" />
+      <path d="M175 382 C 179 390 181 396 181 402" />
+    </g>
+    <path d="M197 385 C 193 398 185 406 173 410" fill="none" stroke="#5b3f22" stroke-width="2.2" opacity="0.5" filter="url(#hair)" />
+  </g>
+
+  <!-- ───── sepals and the hip (drawn under the bud) ───── -->
+  <g>
+    <path d="M106 196 C 92 200 78 210 62 214 C 78 216 94 210 110 202 Z" fill="url(#sepal)" />
+    <path d="M118 196 C 132 204 146 216 158 226 C 152 212 138 202 120 192 Z" fill="url(#sepal)" />
+    <path d="M108 200 C 100 212 92 226 86 242 C 98 230 106 216 114 202 Z" fill="#4c4729" />
+    <path d="M116 200 C 122 212 130 226 134 240 C 128 226 122 212 112 202 Z" fill="#57512f" />
+    <ellipse cx="112" cy="200" rx="13" ry="10.5" fill="#625b37" />
+    <ellipse cx="108" cy="196" rx="6" ry="4" fill="#8a8256" opacity="0.6" filter="url(#soft)" />
+  </g>
+
+  </g>
+  <!-- ───── the bud (local 160 × 172, sitting on the hip) ───── -->
+  <g transform="translate(32 32) rotate(7 80 172)" filter="url(#wobble)">
+    <g filter="url(#crinkle)">
+      <!-- inner petals filling the cup (seen in the V between the two front petals) -->
+      <path d="M22 44 C 34 20 58 6 82 6 C 106 6 128 20 140 42 C 124 74 102 98 82 108 C 62 98 38 74 22 44 Z" fill="#3a060b" />
+      <path d="M38 44 C 50 28 68 22 82 30 C 96 20 114 24 126 42 C 112 70 96 86 82 96 C 68 86 52 70 38 44 Z" fill="url(#gInner)" />
+      <path d="M38 44 C 50 28 68 22 82 30 C 96 20 114 24 126 42" fill="none" stroke="#c14b55" stroke-width="1.8" stroke-linecap="round" opacity="0.7" />
+      <path d="M60 30 C 64 14 82 8 96 14 C 104 18 106 26 104 32 C 96 34 90 40 84 50 C 78 42 70 34 60 30 Z" fill="#5c0d15" />
+      <path d="M60 30 C 64 14 82 8 96 14 C 104 18 106 26 104 32" fill="none" stroke="#d56a72" stroke-width="1.5" stroke-linecap="round" opacity="0.6" />
+      <path d="M72 26 C 76 18 88 16 94 22 C 90 26 86 30 84 36 C 80 32 76 28 72 26 Z" fill="#2b0408" />
+      <!-- front-right petal (under the left one), its rolled lip and the crease beneath -->
+      <path d="M80 172 C 100 168 120 150 130 126 C 142 98 150 66 147 44 C 145 30 139 22 132 24 C 126 26 124 34 126 44 C 112 62 88 84 66 100 C 60 124 64 152 80 172 Z" fill="url(#gD)" />
+      <path d="M126 45 C 112 63 88 85 66 101" fill="none" stroke="#1d0205" stroke-width="3" opacity="0.45" filter="url(#edge)" transform="translate(-1 2.4)" />
+      <path d="M130 27 C 125 30 124 38 126 45 C 112 63 88 85 66 101" fill="none" stroke="#8e2f39" stroke-width="2.1" stroke-linecap="round" opacity="0.7" />
+      <path d="M131 26 C 126 29 125 36 127 43 C 114 60 92 80 72 96" fill="none" stroke="#e7a7a9" stroke-width="0.8" stroke-linecap="round" opacity="0.45" filter="url(#hair)" />
+      <!-- front-left petal, on top, with its lip -->
+      <path d="M80 172 C 60 168 40 150 30 126 C 18 98 11 66 13 44 C 15 30 21 22 28 24 C 34 26 36 34 34 44 C 46 62 70 86 98 102 C 104 122 100 150 80 172 Z" fill="url(#gC)" />
+      <path d="M34 45 C 46 63 70 87 98 103" fill="none" stroke="#1d0205" stroke-width="3.2" opacity="0.4" filter="url(#edge)" transform="translate(1.2 2.6)" />
+      <path d="M30 27 C 35 30 36 38 34 45 C 46 63 70 87 98 103" fill="none" stroke="#b2464f" stroke-width="2.2" stroke-linecap="round" opacity="0.7" />
+      <path d="M30 26 C 35 29 36 36 34 43 C 46 61 68 84 94 99" fill="none" stroke="#f6c6c4" stroke-width="0.9" stroke-linecap="round" opacity="0.65" filter="url(#hair)" />
+      <!-- the outer curls at the petal tips -->
+      <path d="M13 44 C 13 30 20 21 28 23 C 33 25 35 31 34 38 C 30 32 24 30 20 34 C 16 38 14 42 13 44 Z" fill="#6a1118" />
+      <path d="M147 44 C 147 30 140 21 132 23 C 127 25 125 31 126 38 C 130 32 136 30 140 34 C 144 38 146 42 147 44 Z" fill="#480a10" />
+      <!-- specular sheen where the left petal bulges toward the light; shade on the far side -->
+      <ellipse cx="40" cy="96" rx="13" ry="30" fill="#f4b8bc" opacity="0.26" filter="url(#soft2)" clip-path="url(#budClip)" transform="rotate(-12 40 96)" />
+      <ellipse cx="124" cy="70" rx="7" ry="20" fill="#f4b8bc" opacity="0.12" filter="url(#soft2)" clip-path="url(#budClip)" />
+      <rect x="0" y="0" width="160" height="172" fill="url(#budShade)" clip-path="url(#budClip)" />
+      <!-- the base darkens where the petals gather into the hip -->
+      <ellipse cx="80" cy="176" rx="40" ry="26" fill="#1a0204" opacity="0.45" filter="url(#soft2)" clip-path="url(#budClip)" />
+    </g>
+  </g>
+</svg>
+</body>
+</html>

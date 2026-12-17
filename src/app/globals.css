@@ -3,81 +3,62 @@
 /* Fonts come from next/font variables set on <html> in layout.tsx */
 @theme inline {
   --font-display: var(--ff-display), "Cormorant Garamond", Georgia, serif;
-  --font-script: var(--ff-script), "Pinyon Script", cursive;
-  --font-sans: var(--ff-sans), "Manrope", system-ui, sans-serif;
+  --font-hand: var(--ff-hand), "Homemade Apple", cursive;
+  --font-script: var(--ff-script), "Mrs Saint Delafield", cursive;
+  --font-marker: var(--ff-marker), "Reenie Beanie", cursive;
+  --font-type: var(--ff-type), "Special Elite", "Courier New", monospace;
+  --font-news: var(--ff-news), "Old Standard TT", Georgia, serif;
+  --font-blackletter: var(--ff-blackletter), "UnifrakturMaguntia", serif;
+  --font-varsity: var(--ff-varsity), "Graduate", serif;
   --font-bodoni: var(--ff-bodoni), "Bodoni Moda", Didot, serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", var(--ff-ui), "Inter", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--ff-ui), "Inter", system-ui, sans-serif;
 }
 
-/* Pink is the light, black is the stage. Gold only as a sparing accent. */
+/* Palette sampled from the Pinterest reference (see SPEC.md). */
 @theme {
-  --color-ink: #070406;
-  --color-night: #0e070b;
-  --color-plum: #1a0b13;
+  --color-navy: #474d6f;
+  --color-navy-deep: #394065;
+  --color-navy-shadow: #2f3555;
+  --color-paper: #f4efea;
+  --color-paper-2: #eeeae7;
+  --color-paper-cool: #f6f7f9;
+  --color-ink: #1d1a1a;
+  --color-wine: #551116;
+  --color-rosewood: #64272a;
+  --color-cherry: #8b1a1f;
+  --color-kraft: #c2a97d;
+  --color-bottle: #374339;
+  --color-newsprint: #e8e1d0;
+  --color-gold: #c9a45c;
+  /* legacy tokens from v1 (remove once nothing uses them) */
   --color-rose: #ff5fa2;
   --color-hotpink: #ff2e88;
   --color-blush: #ffd3e4;
   --color-petal: #f6a9c9;
-  --color-gold: #e8c48a;
   --color-champagne: #f3dfc1;
+  --color-night: #0e070b;
+  --color-plum: #1a0b13;
   --ease-luxe: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html,
 body {
-  background: #070406;
+  background: #424a6c;
+  height: 100%;
 }
 
 body {
-  overflow-x: hidden;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
-  background: #ff2e88;
-  color: #070406;
-}
-
-/* Lenis smooth scroll */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis:not(.lenis-autoToggle).lenis-stopped {
-  overflow: clip;
-}
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-.lenis.lenis-smooth iframe {
-  pointer-events: none;
-}
-
-/* Film grain over everything (very subtle) */
-.grain::after {
-  content: "";
-  position: fixed;
-  inset: -50%;
-  z-index: 80;
-  pointer-events: none;
-  opacity: 0.06;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grain-shift 0.9s steps(6) infinite;
-}
-
-@keyframes grain-shift {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-3%, 2%); }
-  40% { transform: translate(2%, -4%); }
-  60% { transform: translate(-4%, -1%); }
-  80% { transform: translate(3%, 3%); }
-  100% { transform: translate(0, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .grain::after {
-    animation: none;
-  }
+  background: #8b1a1f;
+  color: #f4efea;
 }

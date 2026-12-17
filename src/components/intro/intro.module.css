@@ -1,4 +1,4 @@
-/* ───────────────────────── Envelope intro ───────────────────────── */
+/* ───────────────── Envelope intro — the pin's world: navy, cream paper, deep-red wax ───────────────── */
 
 .root {
   position: fixed;
@@ -6,77 +6,33 @@
   z-index: 50;
   overflow: hidden;
   isolation: isolate;
-  color: #ffd3e4;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-  /* envelope width / height, card width (at its peak), wax seal size */
-  --W: clamp(260px, min(620px, 88vw, calc((100svh - 250px) * 1.3333)), 620px);
-  --H: calc(var(--W) * 0.75);
-  --cardW: min(780px, 92vw, calc((100svh - 96px) * 1.4286));
-  --seal: clamp(94px, calc(var(--W) * 0.26), 164px);
-  --cy: 52%;
+  /* envelope (A7-ish 1.4 : 1), wax seal (108 of 420 units), card */
+  --W: clamp(270px, min(660px, 88vw, calc((100svh - 230px) * 1.4)), 660px);
+  --H: calc(var(--W) / 1.4);
+  --seal: calc(var(--W) * 0.25714);
+  --cy: 48%;
+  --cardW: min(780px, 92vw, calc((100svh - 110px) * 1.4286));
+  --cardH: calc(var(--cardW) * 0.7);
 }
 
-/* ── stage ─────────────────────────────────────────────────────────── */
+.root[data-orient='portrait'] {
+  --cardW: min(620px, 88vw, calc((100svh - 150px) * 0.7));
+  --cardH: calc(var(--cardW) * 1.4286);
+}
+
+/* ── stage: exactly the app screen's navy ──────────────────────────── */
 
 .stage {
   position: absolute;
   inset: 0;
-  background: #070406;
-  transform-origin: 50% 52%;
+  background: linear-gradient(180deg, #474d6f 0%, #394065 100%);
 }
 
-.velvet {
-  position: absolute;
-  inset: -2%;
-  background-size: 900px 900px;
-  opacity: 0.42;
-  animation: fadeIn 2.6s ease 0.1s both;
-}
-
-.spot {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 44% 40% at 50% 51%, rgba(118, 30, 74, 0.44), rgba(64, 14, 40, 0.3) 46%, rgba(20, 5, 13, 0) 80%),
-    radial-gradient(ellipse 70% 55% at 50% -6%, rgba(255, 150, 196, 0.09), rgba(255, 150, 196, 0) 62%);
-  animation: fadeIn 2.2s ease 0.15s both;
-}
-
-.spotBreath {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 30% 28% at 50% 52%, rgba(255, 70, 150, 0.1), rgba(255, 70, 150, 0) 70%);
-  animation: breatheGlow 7s ease-in-out 2.2s infinite;
-  opacity: 0.5;
-}
-
-.beamWrap {
-  position: absolute;
-  inset: 0;
-  filter: blur(34px);
-  animation: fadeIn 3s ease 0.4s both;
-}
-
-.beam {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -12%;
-  height: 88%;
-  clip-path: polygon(44% 0, 56% 0, 78% 100%, 22% 100%);
-  background: linear-gradient(180deg, rgba(255, 214, 232, 0.12), rgba(255, 160, 200, 0.045) 55%, rgba(255, 160, 200, 0) 100%);
-}
-
-.vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 78% 72% at 50% 50%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.5) 78%, rgba(0, 0, 0, 0.86) 100%);
-}
-
-.motes {
+.fill {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -90,73 +46,38 @@
   pointer-events: none;
 }
 
-/* ── type around the envelope ──────────────────────────────────────── */
-
-.eyebrow {
-  position: absolute;
-  left: 50%;
-  top: calc(var(--cy) - var(--H) / 2 - clamp(44px, 8.2svh, 88px));
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-  gap: 1.15em;
-  margin: 0;
-  font-family: var(--ff-sans), Manrope, system-ui, sans-serif;
-  font-weight: 500;
-  font-size: 10.5px;
-  letter-spacing: 0.52em;
-  text-transform: uppercase;
-  color: rgba(243, 223, 193, 0.86);
-  white-space: nowrap;
-  animation: eyebrowIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both;
-}
-
-.eyebrow::before,
-.eyebrow::after {
-  content: '';
-  width: 46px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(232, 196, 138, 0), rgba(232, 196, 138, 0.85));
-}
-
-.eyebrow::after {
-  transform: scaleX(-1);
-  margin-left: -0.52em;
-}
+/* ── hint under the envelope: white hand-lettering, like the cake page ── */
 
 .hint {
   position: absolute;
   left: 50%;
-  top: calc(var(--cy) + var(--H) / 2 + clamp(40px, 7.4svh, 78px));
+  top: calc(var(--cy) + var(--H) / 2 + clamp(34px, 6.4svh, 64px));
   transform: translate(-50%, -50%);
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 10px;
-  animation: fadeUp 1.6s cubic-bezier(0.22, 1, 0.36, 1) 1.9s both;
-}
-
-.hintText {
   margin: 0;
-  font-family: var(--ff-display), 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  font-weight: 400;
-  font-size: clamp(16px, 1.3vw, 19px);
-  letter-spacing: 0.08em;
-  color: rgba(255, 211, 228, 0.74);
+  color: rgba(255, 255, 255, 0.92);
+  animation: fadeUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1.7s both;
   white-space: nowrap;
 }
 
-.hintDot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ff5fa2;
-  box-shadow: 0 0 10px 2px rgba(255, 46, 136, 0.65);
-  animation: hintDot 2.4s ease-in-out 2.6s infinite;
+.hintText {
+  font-family: var(--ff-hand), 'Homemade Apple', cursive;
+  font-size: clamp(15px, calc(var(--W) * 0.03), 19px);
+  line-height: 1;
+  padding-top: 0.35em;
+  animation: breatheText 3.2s ease-in-out 3.2s infinite;
 }
 
-/* ── the rig: positioning → entrance → breathing → pointer tilt ───── */
+.hintArrow {
+  width: clamp(26px, 2.3vw, 32px);
+  height: auto;
+  overflow: visible;
+  animation: nudge 3.2s ease-in-out 3.2s infinite;
+}
+
+/* ── the rig: positioning → entrance → resting float → pointer tilt ── */
 
 .place {
   position: absolute;
@@ -166,55 +87,45 @@
   height: var(--H);
   margin-left: calc(var(--W) / -2);
   margin-top: calc(var(--H) / -2);
-  perspective: 1400px;
+  perspective: 1500px;
 }
 
 .enter {
   position: absolute;
   inset: 0;
-  animation: envIn 1.9s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+  animation: envIn 1.5s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
 }
 
 .breath {
   position: absolute;
   inset: 0;
-  animation: breathe 7.5s ease-in-out 2.2s infinite;
+  animation: float 8s ease-in-out 1.8s infinite;
 }
 
 .tilt {
   position: absolute;
   inset: 0;
+  transform: rotate(-1.4deg);
 }
 
-.haloWrap {
+/* soft shadow on the navy, cast down-right like the book's */
+.shadow {
   position: absolute;
-  inset: -48% -34%;
-  pointer-events: none;
-}
-
-.halo {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(closest-side, rgba(255, 46, 136, 0.2), rgba(255, 46, 136, 0.075) 52%, rgba(255, 46, 136, 0) 100%);
-  animation: breatheGlow 7.5s ease-in-out 2.2s infinite;
-}
-
-.contact {
-  position: absolute;
-  left: 3%;
-  right: 3%;
-  bottom: -8%;
-  height: 15%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0));
-  filter: blur(5px);
+  inset: 0.5% 0.6%;
+  border-radius: 2px;
+  box-shadow:
+    0 1px 2px rgba(18, 21, 40, 0.35),
+    6px 12px 16px -2px rgba(18, 21, 40, 0.32),
+    18px 34px 48px -10px rgba(18, 21, 40, 0.42),
+    34px 64px 90px -24px rgba(18, 21, 40, 0.3);
   pointer-events: none;
 }
 
 .envelope {
   position: absolute;
   inset: 0;
-  perspective: 1150px;
-  perspective-origin: 50% 36%;
+  perspective: 1200px;
+  perspective-origin: 50% 30%;
   cursor: pointer;
 }
 
@@ -241,13 +152,17 @@
   z-index: 5;
 }
 
+.sealLow {
+  z-index: 6;
+}
+
 .flap {
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
-  height: 58.6667%;
-  z-index: 6;
+  height: 100%;
+  z-index: 7;
   transform-origin: 50% 0;
   transform-style: preserve-3d;
   pointer-events: none;
@@ -255,12 +170,7 @@
 
 .face {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
+  inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
@@ -269,27 +179,29 @@
   transform: rotateY(180deg);
 }
 
+/* a broad, soft reflection of the room light that moves with the tilt (paper is matte) */
 .sheen {
   position: absolute;
   inset: 0;
-  z-index: 7;
+  z-index: 8;
   overflow: hidden;
   pointer-events: none;
+  mix-blend-mode: soft-light;
 }
 
 .sheenBand {
   position: absolute;
-  top: -10%;
-  bottom: -10%;
+  top: -20%;
+  bottom: -20%;
   left: -100%;
   width: 300%;
   background: linear-gradient(
-    104deg,
-    rgba(255, 230, 242, 0) 38%,
-    rgba(255, 230, 242, 0.035) 45%,
-    rgba(255, 244, 250, 0.085) 50%,
-    rgba(255, 230, 242, 0.035) 55%,
-    rgba(255, 230, 242, 0) 62%
+    112deg,
+    rgba(255, 255, 255, 0) 36%,
+    rgba(255, 255, 255, 0.18) 47%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0.18) 53%,
+    rgba(255, 255, 255, 0) 64%
   );
 }
 
@@ -297,39 +209,45 @@
 
 .stamp {
   position: absolute;
-  z-index: 8;
-  right: 6.2%;
-  bottom: 7.4%;
-  width: 15.4%;
+  z-index: 9;
+  right: 5.2%;
+  bottom: 7%;
+  width: 16.2%;
   aspect-ratio: 100 / 124;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
-  transform: rotate(-5deg);
+  transform: rotate(4deg);
   transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-tap-highlight-color: transparent;
 }
 
 .stamp:hover {
-  transform: rotate(-3deg) translateY(-2px) scale(1.04);
+  transform: rotate(2.5deg) translateY(-2px) scale(1.04);
 }
 
 .stamp:focus-visible {
-  outline: 1px solid rgba(255, 95, 162, 0.9);
-  outline-offset: 4px;
+  outline: 1.5px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 5px;
+  border-radius: 2px;
 }
 
-/* ── wax seal (the CTA) ────────────────────────────────────────────── */
+/* ── wax seal (the button) ─────────────────────────────────────────── */
 
-.seal {
+.sealPos,
+.seal,
+.piece {
   position: absolute;
-  z-index: 9;
   left: 50%;
-  top: 52.8%;
+  top: 50.6667%;
   width: var(--seal);
   height: var(--seal);
   margin: calc(var(--seal) / -2) 0 0 calc(var(--seal) / -2);
+}
+
+.seal {
+  z-index: 10;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -342,17 +260,17 @@
 .sealEnter {
   position: absolute;
   inset: 0;
-  animation: sealIn 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1.05s both;
+  animation: sealIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.95s both;
 }
 
 .sealHover {
   position: absolute;
   inset: 0;
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .seal:hover .sealHover {
-  transform: translateY(-3px) scale(1.045);
+  transform: translate(-1px, -2px) scale(1.035);
 }
 
 .sealPress {
@@ -360,39 +278,15 @@
   inset: 0;
 }
 
-.sealGlow {
-  position: absolute;
-  inset: -42%;
-  opacity: 0.6;
-  transition: opacity 0.6s ease;
-  pointer-events: none;
+/* once she has tapped, nothing may jump under the pointer */
+.root[data-busy] .sealHover {
+  transform: none !important;
+  transition-duration: 0.12s;
 }
 
-.seal:hover .sealGlow,
-.seal:focus-visible .sealGlow {
-  opacity: 1;
-}
-
-.sealGlowPulse {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 46, 136, 0.5), rgba(255, 46, 136, 0.16) 52%, rgba(255, 46, 136, 0) 100%);
-  animation: glowPulse 2.8s ease-in-out 2.2s infinite;
-}
-
-.sealShadow {
-  position: absolute;
-  inset: 4% 2% -4% 6%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 60%, rgba(0, 0, 0, 0));
-  transform: translate(2%, 6%);
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.7s ease;
-}
-
-.seal:hover .sealShadow {
-  transform: translate(4%, 11%) scale(1.05);
-  opacity: 0.75;
+.root[data-busy] .stamp,
+.root[data-busy] .envelope {
+  cursor: default;
 }
 
 .sealArt {
@@ -402,9 +296,9 @@
 
 .sealRing {
   position: absolute;
-  inset: -9%;
+  inset: -10%;
   border-radius: 50%;
-  border: 1px solid rgba(255, 95, 162, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
   opacity: 0;
   transition: opacity 0.3s ease;
   pointer-events: none;
@@ -414,7 +308,11 @@
   opacity: 1;
 }
 
-.piece,
+.piece {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .crack {
   position: absolute;
   inset: 0;
@@ -426,11 +324,11 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 5px;
-  height: 4px;
-  margin: -2px 0 0 -2.5px;
-  border-radius: 45% 55% 40% 60%;
-  background: radial-gradient(circle at 35% 30%, #ff8cbf, #d81b66 60%, #8c0c41);
+  width: 4px;
+  height: 3px;
+  margin: -1.5px 0 0 -2px;
+  clip-path: polygon(0 30%, 40% 0, 100% 20%, 85% 100%, 20% 85%);
+  background: linear-gradient(135deg, #a8363e, #6e131b 55%, #3e080d);
   opacity: 0;
   pointer-events: none;
 }
@@ -443,9 +341,9 @@
   left: 50%;
   top: 50%;
   width: var(--cardW);
-  height: calc(var(--cardW) * 0.7);
+  height: var(--cardH);
   margin-left: calc(var(--cardW) / -2);
-  margin-top: calc(var(--cardW) * -0.35);
+  margin-top: calc(var(--cardH) / -2);
   transform-origin: 50% 50%;
   opacity: 0;
   pointer-events: none;
@@ -456,36 +354,64 @@
   position: absolute;
   inset: 0;
   container-type: inline-size;
-  overflow: hidden;
-  border-radius: 3px;
-  background: radial-gradient(ellipse 85% 75% at 46% 34%, #fffaf3 0%, #f8eee2 52%, #eddccb 100%);
+}
+
+.cardDrop {
+  position: absolute;
+  inset: 0.6%;
+  border-radius: 2px;
   box-shadow:
-    inset 0 0 0 1px rgba(150, 108, 58, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -2px 3px rgba(120, 80, 40, 0.14),
-    0 1px 1px rgba(0, 0, 0, 0.3),
-    0 14px 34px -6px rgba(0, 0, 0, 0.55);
+    0 1px 2px rgba(30, 24, 30, 0.3),
+    5px 10px 18px -4px rgba(20, 22, 44, 0.38),
+    14px 30px 50px -14px rgba(20, 22, 44, 0.45);
+}
+
+/* pressed botanicals glued onto the card */
+.cardFlower {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0.4px 0.9px 0.8px rgba(48, 14, 14, 0.38));
+}
+
+.cardFlowerA {
+  left: 2.4%;
+  top: 3.4%;
+  width: 15%;
+  transform: rotate(-14deg);
+}
+
+.cardFlowerB {
+  right: 3.2%;
+  bottom: 4%;
+  width: 8.5%;
+  transform: rotate(22deg);
+}
+
+.cardInner[data-orient='portrait'] .cardFlowerA {
+  width: 21%;
+  left: 3%;
+  top: 2.6%;
+}
+
+.cardInner[data-orient='portrait'] .cardFlowerB {
+  width: 12%;
 }
 
 .cardPaper {
   position: absolute;
   inset: 0;
-  background-size: 220px 220px;
-  mix-blend-mode: multiply;
-  opacity: 0.75;
-}
-
-.cardFrame {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
+  overflow: visible;
 }
 
 .cardBody {
   position: absolute;
-  inset: 8% 11%;
+  inset: 9% 9.5%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -495,53 +421,36 @@
 
 .cardLead {
   margin: 0;
-  padding-left: 0.42em;
-  font-family: var(--ff-sans), Manrope, system-ui, sans-serif;
-  font-weight: 600;
-  font-size: max(7.5px, 1.55cqw);
-  letter-spacing: 0.42em;
-  text-transform: uppercase;
-  color: #9a7740;
+  font-family: var(--ff-display), 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 3.6cqw;
+  letter-spacing: 0.01em;
+  color: #3b2f2b;
 }
 
 .cardTitle {
-  margin: 1.6cqw 0 0;
-  padding: 0 3cqw 1.2cqw;
-  font-family: var(--ff-script), 'Pinyon Script', cursive;
-  font-size: 12.2cqw;
-  line-height: 1.1;
+  margin: 0.6cqw 0 0;
+  padding: 0 3cqw 0.6cqw;
+  font-family: var(--ff-script), 'Mrs Saint Delafield', cursive;
+  font-size: 13cqw;
+  line-height: 1.12;
   white-space: nowrap;
-  background-image: linear-gradient(
-    100deg,
-    #6f4a1a 0%,
-    #b4863b 15%,
-    #f2dca8 29%,
-    #a27532 43%,
-    #d9b267 57%,
-    #7c561f 73%,
-    #c9a052 87%,
-    #6f4a1a 100%
-  );
-  background-size: 220% 100%;
-  background-position: 0% 50%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0.1cqw 0 rgba(255, 255, 255, 0.85)) drop-shadow(0 -0.07cqw 0 rgba(80, 52, 14, 0.32));
+  color: #6e1219;
 }
 
 .cardRule {
   display: flex;
   align-items: center;
-  gap: 1.5cqw;
-  margin: 0.4cqw 0 2.4cqw;
+  gap: 1.4cqw;
+  margin: 0.2cqw 0 2.3cqw;
 }
 
 .cardRule span {
   display: block;
-  width: 12cqw;
+  width: 10cqw;
   height: 1px;
-  background: linear-gradient(90deg, rgba(176, 138, 72, 0), rgba(176, 138, 72, 0.95));
+  background: linear-gradient(90deg, rgba(122, 26, 34, 0), rgba(122, 26, 34, 0.75));
 }
 
 .cardRule span:last-child {
@@ -550,169 +459,147 @@
 
 .cardRule svg {
   display: block;
-  width: max(9px, 1.9cqw);
-  height: max(9px, 1.9cqw);
+  width: 1.7cqw;
+  height: 1.7cqw;
 }
 
 .cardDate {
   margin: 0;
-  padding-left: 0.3em;
-  font-family: var(--ff-bodoni), 'Bodoni Moda', Didot, serif;
-  font-weight: 500;
-  font-size: max(8px, 1.7cqw);
+  padding-left: 0.32em;
+  font-family: var(--ff-display), 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  font-size: 2cqw;
   letter-spacing: 0.3em;
   text-transform: uppercase;
-  color: #7c5a28;
+  color: #4a3b35;
 }
 
 .cardFoot {
-  margin: 2.5cqw 0 0;
-  font-family: var(--ff-display), 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  font-weight: 500;
-  font-size: max(12px, 3cqw);
-  letter-spacing: 0.02em;
-  color: #c22a6b;
+  margin: 3.2cqw 0 0;
+  font-family: var(--ff-hand), 'Homemade Apple', cursive;
+  font-size: 2.5cqw;
+  line-height: 1.4;
+  color: #2a221e;
+  transform: rotate(-2.5deg);
+}
+
+.cardInner[data-orient='portrait'] .cardBody {
+  inset: 11% 9%;
+}
+
+.cardInner[data-orient='portrait'] .cardLead {
+  font-size: 4.9cqw;
+}
+
+.cardInner[data-orient='portrait'] .cardTitle {
+  margin-top: 2cqw;
+  font-size: 19cqw;
+  line-height: 0.98;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.cardInner[data-orient='portrait'] .cardRule {
+  margin: 2.6cqw 0 4cqw;
+}
+
+.cardInner[data-orient='portrait'] .cardRule svg {
+  width: 2.8cqw;
+  height: 2.8cqw;
+}
+
+.cardInner[data-orient='portrait'] .cardRule span {
+  width: 14cqw;
+}
+
+.cardInner[data-orient='portrait'] .cardDate {
+  font-size: 3cqw;
+  letter-spacing: 0.24em;
+  line-height: 1.6;
+}
+
+.cardInner[data-orient='portrait'] .cardFoot {
+  margin-top: 6cqw;
+  font-size: 4.4cqw;
 }
 
 .cardShade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(26, 6, 16, 0.2) 0%, rgba(26, 6, 16, 0.6) 45%, rgba(16, 4, 10, 0.86) 100%);
-  pointer-events: none;
-}
-
-.cardGlow {
-  position: absolute;
-  inset: -18% -14%;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 46, 136, 0.42), rgba(255, 46, 136, 0.12) 55%, rgba(255, 46, 136, 0));
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* ── peak flash ────────────────────────────────────────────────────── */
-
-.flash {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 130vmax;
-  height: 130vmax;
-  margin: -65vmax 0 0 -65vmax;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 240, 246, 0.5), rgba(255, 95, 162, 0.24) 32%, rgba(255, 46, 136, 0) 70%);
-  opacity: 0;
+  background: linear-gradient(180deg, rgba(20, 10, 16, 0.3) 0%, rgba(20, 10, 16, 0.62) 45%, rgba(12, 6, 10, 0.85) 100%);
   pointer-events: none;
 }
 
 /* ── keyframes ─────────────────────────────────────────────────────── */
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-}
-
 @keyframes fadeUp {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 12px));
-  }
-}
-
-@keyframes eyebrowIn {
-  from {
-    opacity: 0;
-    letter-spacing: 0.95em;
-    filter: blur(5px);
+    transform: translate(-50%, calc(-50% + 10px));
   }
 }
 
 @keyframes envIn {
   from {
     opacity: 0;
-    transform: translateY(42px) rotateX(14deg) scale(0.95);
+    transform: translateY(26px) rotateX(10deg) scale(0.965);
   }
 }
 
 @keyframes sealIn {
   0% {
     opacity: 0;
-    transform: translateY(-10px) scale(1.45);
+    transform: translateY(-8px) scale(1.3);
   }
   55% {
     opacity: 1;
-    transform: scale(0.96);
+    transform: scale(0.97);
   }
-  78% {
-    transform: scale(1.015);
+  80% {
+    transform: scale(1.01);
   }
   100% {
     transform: scale(1);
   }
 }
 
-@keyframes breathe {
+@keyframes float {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -6px, 0) rotate(-0.3deg);
+    transform: translate3d(0, -4px, 0);
   }
 }
 
-@keyframes breatheGlow {
+@keyframes breatheText {
   0%,
   100% {
-    opacity: 0.75;
-    transform: scale(1);
+    opacity: 0.92;
   }
   50% {
-    opacity: 1;
-    transform: scale(1.04);
+    opacity: 0.6;
   }
 }
 
-@keyframes glowPulse {
+@keyframes nudge {
   0%,
   100% {
-    opacity: 0.55;
-    transform: scale(0.94);
+    transform: translate(0, 0);
   }
   50% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-}
-
-@keyframes hintDot {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0) scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-5px) scale(1);
+    transform: translate(3px, -3px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .velvet,
-  .spot,
-  .spotBreath,
-  .beamWrap,
-  .eyebrow,
   .hint,
+  .hintText,
+  .hintArrow,
   .enter,
   .breath,
-  .halo,
-  .sealEnter,
-  .sealGlowPulse,
-  .hintDot {
+  .sealEnter {
     animation: none !important;
   }
 }

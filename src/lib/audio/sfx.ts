@@ -17,7 +17,8 @@ export type SfxName =
   | 'seal'
   | 'chime'
   | 'sparkle'
-  | 'blow';
+  | 'blow'
+  | 'page';
 
 export interface SfxOptions {
   volume?: number;
@@ -462,6 +463,42 @@ const recipes: Record<SfxName, (e: Engine, o: SfxOptions) => void> = {
       const s2 = osc(v, 'sine', f * 2.01, t, 0.25);
       s2.connect(env(v, t, 0.002, 0.015, 0.15)).connect(p);
     }
+  },
+
+  /**
+   * a page turning: a smooth swish of a stiff scrapbook page through the air (band-passed noise
+   * sweeping up, a little paper flex in the middle) and a soft landing on the stack
+   */
+  page(e, o) {
+    const dur = rnd(0.3, 0.38);
+    const v = voice(e, { ...o, volume: (o.volume ?? 1) * 0.7 }, 0.1, dur + 0.25);
+    if (!v) return;
+    const { t } = v;
+    const air = noise(v, t, dur + 0.05, e.pink);
+    const bp = filter(v, 'bandpass', 900, 0.7);
+    bp.frequency.setValueAtTime(rnd(700, 900), t);
+    bp.frequency.exponentialRampToValueAtTime(rnd(2600, 3400), t + dur * 0.75);
+    const g = v.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32, t + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    air.connect(bp).connect(g).connect(v.out);
+    // the page flexing: a few soft ticks of brighter noise mid-swing
+    const flex = noise(v, t + dur * 0.25, dur * 0.5);
+    const hp = filter(v, 'bandpass', 4200, 1.2);
+    const fg = v.ctx.createGain();
+    fg.gain.setValueAtTime(0.0001, t);
+    let tt = t + dur * 0.25;
+    while (tt < t + dur * 0.7) {
+      fg.gain.setTargetAtTime(rnd(0.02, 0.07), tt, 0.008);
+      tt += rnd(0.03, 0.07);
+    }
+    fg.gain.setTargetAtTime(0.0001, t + dur * 0.72, 0.02);
+    flex.connect(hp).connect(fg).connect(v.out);
+    // landing on the stack
+    const land = noise(v, t + dur * 0.82, 0.12, e.pink);
+    const lp = filter(v, 'lowpass', 420, 0.6);
+    land.connect(lp).connect(env(v, t + dur * 0.82, 0.004, 0.22, 0.09)).connect(v.out);
   },
 
   /** blowing out candles: a breath that swells and fades, with a soft flame flutter */

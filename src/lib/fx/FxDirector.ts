@@ -6,18 +6,17 @@ import { bus, type FxEvent } from '@/lib/bus';
 import { BalloonSystem } from './balloons/BalloonSystem';
 import { ConfettiSystem } from './confetti/ConfettiSystem';
 import { createFxEnvironment } from './core/environment';
-import { clamp, rand, smoothstep } from './core/random';
+import { clamp, rand } from './core/random';
 import type { FxQuality } from './core/types';
 import { FireworksSystem, type LaunchSite } from './fireworks/FireworksSystem';
 import { FlowerSystem } from './flowers/FlowerSystem';
+import { fxOccluder } from './occluder';
 
 export interface FxDirectorOptions {
   quality?: FxQuality;
   reducedMotion?: boolean;
   /** listen to the global bus (default true) */
   listen?: boolean;
-  /** selector of the hero title block the flower wreath frames */
-  wreathSelector?: string;
 }
 
 const FOV = 35;
@@ -68,20 +67,17 @@ export class FxDirector {
   private jobs: { at: number; fn: () => void }[] = [];
   private offBus: (() => void) | null = null;
   private ro: ResizeObserver | null = null;
-  private wreathSel: string;
-  private wreathEl: Element | null = null;
-  private anchorPx = 0;
-  private anchorScroll = 0;
   private slowFrames = 0;
   private idleFrames = 0;
   private disposed = false;
+  /** depth-only plane mirroring fxOccluder (e.g. the intro card): petals behind it stay hidden */
+  private occluder: THREE.Mesh;
   timeScale = 1;
 
   constructor(canvas: HTMLCanvasElement, opts: FxDirectorOptions = {}) {
     this.canvas = canvas;
     this.quality = opts.quality ?? detectQuality();
     this.reduced = opts.reducedMotion ?? (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-    this.wreathSel = opts.wreathSelector ?? '[data-fx-wreath]';
     this.maxDpr = this.quality === 'high' ? 1.5 : this.quality === 'medium' ? 1.35 : 1;
 
     this.renderer = new THREE.WebGLRenderer({
@@ -102,16 +98,17 @@ export class FxDirector {
     this.scene.environment = this.env.texture;
     this.scene.environmentIntensity = 0.95;
 
-    // studio lights: warm key from upper-left front, pink rim from behind-right, soft fill
-    const key = new THREE.DirectionalLight('#fff1ea', 2.6);
+    // the app's light: a big warm key from the upper-left (same as the book and the cake),
+    // a soft neutral back light for edge definition, navy-tinted fill from below — no coloured rims
+    const key = new THREE.DirectionalLight('#fff3e4', 2.5);
     key.position.set(-5, 7, 6);
-    const rim = new THREE.DirectionalLight('#ff5fa2', 2.2);
-    rim.position.set(6, 4, -6);
-    const fill = new THREE.HemisphereLight('#ffe8f1', '#2a0d1c', 0.4);
-    this.scene.add(key, rim, fill);
+    const back = new THREE.DirectionalLight('#f1f0f4', 0.9);
+    back.position.set(6, 4, -6);
+    const fill = new THREE.HemisphereLight('#fff6ea', '#2f3555', 0.55);
+    this.scene.add(key, back, fill);
 
     const common = { quality: this.quality, reducedMotion: this.reduced, sizeUnit: 1 };
-    this.flowers = new FlowerSystem(common);
+    this.flowers = new FlowerSystem({ ...common, antialias: this.quality !== 'low' });
     this.confetti = new ConfettiSystem(common);
     this.fireworks = new FireworksSystem({ ...common, sampleSite: () => this.sampleSite() });
     this.balloons = new BalloonSystem({
@@ -121,6 +118,15 @@ export class FxDirector {
       },
     });
     this.scene.add(this.fireworks.object3d, this.flowers.object3d, this.balloons.object3d, this.confetti.object3d);
+
+    this.occluder = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide }),
+    );
+    this.occluder.renderOrder = -100;
+    this.occluder.visible = false;
+    this.occluder.frustumCulled = false;
+    this.scene.add(this.occluder);
 
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
@@ -160,6 +166,8 @@ export class FxDirector {
     this.confetti.dispose();
     this.fireworks.dispose();
     this.balloons.dispose();
+    this.occluder.geometry.dispose();
+    (this.occluder.material as THREE.Material).dispose();
     this.env.dispose();
     this.renderer.dispose();
   }
@@ -207,7 +215,6 @@ export class FxDirector {
     this.balloons.cameraLocal.copy(this.camera.position);
     this.fireworks.setViewport(H, FOV);
     this.fireworks.setSizeScale(clamp(Math.sqrt(W * H) / 1150, 0.75, 1.15));
-    if (this.flowers.stats().wreath > 0) this.measureWreath(false);
   }
 
   /* ───────────── coordinates ───────────── */
@@ -218,63 +225,41 @@ export class FxDirector {
     return out.set(((x - this.W / 2) / PX_PER_UNIT) * k, ((this.H / 2 - y) / PX_PER_UNIT) * k, z);
   }
 
+  /**
+   * Where a rocket goes. The open book fills the middle of the screen (and the FX canvas is behind
+   * it), so shells mostly burst in the sky on either side of it or high above it, never hidden.
+   */
   private sampleSite(): LaunchSite {
     const z = rand(-15, -5);
     const k = (this.D - z) / this.D;
     const halfW = (this.W / PX_PER_UNIT / 2) * k;
     const halfH = (this.H / PX_PER_UNIT / 2) * k;
-    const portrait = this.H > this.W;
-    const x = rand(-0.78, 0.78) * halfW;
-    const radius = Math.min(halfW * (portrait ? 0.62 : 0.4), halfH * 0.5) * rand(0.78, 1.05);
+    const portrait = this.H > this.W * 1.05;
+    let x: number;
+    let yBurst: number;
+    if (portrait) {
+      // phones: the book spans the width → the band above it (title area) and a little below
+      x = rand(-0.7, 0.7) * halfW;
+      yBurst = Math.random() < 0.8 ? rand(0.55, 0.85) * halfH : rand(-0.92, -0.72) * halfH;
+    } else if (Math.random() < 0.72) {
+      // either side of the book
+      x = (Math.random() < 0.5 ? -1 : 1) * rand(0.52, 0.86) * halfW;
+      yBurst = rand(-0.05, 0.62) * halfH;
+    } else {
+      // above it
+      x = rand(-0.42, 0.42) * halfW;
+      yBurst = rand(0.66, 0.84) * halfH;
+    }
+    const radius = Math.min(halfW * (portrait ? 0.5 : 0.36), halfH * (portrait ? 0.32 : 0.48)) * rand(0.78, 1.05);
     return {
       x,
       yLaunch: -halfH - 0.5,
-      yBurst: rand(portrait ? 0.1 : 0.0, portrait ? 0.55 : 0.62) * halfH,
+      yBurst,
       z,
       radius,
       pan: clamp(x / halfW, -1, 1) * 0.85,
       distance: clamp((-z - 5) / 10, 0, 1),
     };
-  }
-
-  /** locate the hero title (the wreath frame) — page-anchored */
-  measureWreath(reset = true) {
-    const el = document.querySelector(this.wreathSel);
-    this.wreathEl = el;
-    const halfW0 = this.W / PX_PER_UNIT / 2;
-    let cx = 0, cy = (this.H * 0.06) / PX_PER_UNIT, hw = Math.min(this.W * 0.3, 420) / PX_PER_UNIT, hh = (this.H * 0.2) / PX_PER_UNIT;
-    let centerPx = this.H / 2 - this.H * 0.06;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 4 && r.height > 4) {
-        cx = (r.left + r.width / 2 - this.W / 2) / PX_PER_UNIT;
-        cy = (this.H / 2 - (r.top + r.height / 2)) / PX_PER_UNIT;
-        hw = r.width / 2 / PX_PER_UNIT;
-        hh = r.height / 2 / PX_PER_UNIT;
-        centerPx = r.top + r.height / 2;
-      }
-    }
-    if (reset || !this.flowers.stats().wreath) {
-      this.anchorPx = centerPx;
-      this.anchorScroll = window.scrollY;
-      this.flowers.setScroll(0, 1);
-    }
-    const off = this.flowers.wreathGroup.position.y;
-    this.flowers.setWreathFrame({ cx, cy: cy - off, hw, hh, viewHalfW: halfW0 });
-  }
-
-  private trackWreath() {
-    const sy = window.scrollY;
-    let off: number;
-    const el = this.wreathEl;
-    if (el && el.isConnected && sy < this.H * 1.6) {
-      const r = el.getBoundingClientRect();
-      off = (this.anchorPx - (r.top + r.height / 2)) / PX_PER_UNIT;
-    } else {
-      off = (sy - this.anchorScroll) / PX_PER_UNIT;
-    }
-    const fade = 1 - smoothstep(this.H * 0.3, this.H * 0.9, sy);
-    this.flowers.setScroll(off, fade);
   }
 
   /* ───────────── input ───────────── */
@@ -300,10 +285,10 @@ export class FxDirector {
       case 'flowers:burst': {
         const x = e.x ?? this.W / 2;
         const y = e.y ?? this.H * 0.56;
-        this.measureWreath(true);
-        this.flowers.burst(this.screenToWorld(x, y, 0.4));
-        // re-measure once fonts/reveal have settled
-        this.at(1.6, () => this.measureWreath(false));
+        // with something to hide behind (the intro card) they burst out from behind it, all round,
+        // framing it; otherwise a gentle fountain
+        const behind = !!fxOccluder.get();
+        this.flowers.burst(this.screenToWorld(x, y, 0), behind ? { behind: 0.8, shape: 'halo' } : { behind: 0.35 });
         break;
       }
       case 'confetti:cannons':
@@ -383,7 +368,7 @@ export class FxDirector {
       }
     }
 
-    this.trackWreath();
+    this.syncOccluder();
     this.flowers.update(dt, this.t);
     this.confetti.update(dt, this.t);
     this.fireworks.update(dt);
@@ -407,6 +392,15 @@ export class FxDirector {
       this.resize();
     }
   };
+
+  private syncOccluder() {
+    const o = fxOccluder.get();
+    this.occluder.visible = !!o;
+    if (!o) return;
+    this.screenToWorld(o.cx, o.cy, 0, this.occluder.position);
+    this.occluder.scale.set(Math.max(1e-3, o.w / PX_PER_UNIT), Math.max(1e-3, o.h / PX_PER_UNIT), 1);
+    this.occluder.rotation.z = (-o.rot * Math.PI) / 180;
+  }
 
   stats() {
     return {

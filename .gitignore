@@ -45,3 +45,9 @@ next-env.d.ts
 
 # original photos (full metadata incl. GPS) — never commit
 /photos-raw
+
+# reference images from the Pinterest pin (third-party, do not commit)
+/.ref
+
+# photos left out of the site (not photos of us)
+/photos-skipped

@@ -174,9 +174,9 @@ export function makeGlowTexture(): THREE.Texture {
   const ctx = c.getContext('2d')!;
   const gr = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(0.18, 'rgba(255,235,242,0.85)');
-  gr.addColorStop(0.45, 'rgba(255,170,205,0.25)');
-  gr.addColorStop(1, 'rgba(255,120,180,0)');
+  gr.addColorStop(0.18, 'rgba(255,244,230,0.8)');
+  gr.addColorStop(0.45, 'rgba(255,214,170,0.22)');
+  gr.addColorStop(1, 'rgba(255,200,150,0)');
   ctx.fillStyle = gr;
   ctx.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c);

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 
 /**
- * Procedural studio environment (no network): a dark plum room with softboxes —
- * a big warm top light, a front-left key (the classic balloon highlight), a pink rim
- * back-left, a white strip back-right and a warm low fill. PMREM-filtered for PBR.
+ * Procedural studio environment (no network), matched to the app screen: a slate-navy room lit
+ * by a big warm softbox overhead-left (the same key as the book and the cake), a small round
+ * catchlight front-right for balloon highlights, a neutral strip behind and a low warm bounce
+ * from the "paper". No coloured rim lights. PMREM-filtered for PBR.
  */
 export function createFxEnvironment(renderer: THREE.WebGLRenderer): { texture: THREE.Texture; dispose(): void } {
   const scene = new THREE.Scene();
@@ -21,11 +22,11 @@ export function createFxEnvironment(renderer: THREE.WebGLRenderer): { texture: T
       varying vec3 vDir;
       void main() {
         float up = vDir.y * 0.5 + 0.5;
-        vec3 floorC = vec3(0.05, 0.012, 0.03);
-        vec3 skyC = vec3(0.10, 0.05, 0.075);
-        vec3 c = mix(floorC, skyC, smoothstep(0.2, 0.9, up));
-        // faint pink horizon band
-        c += vec3(0.35, 0.05, 0.16) * exp(-pow((vDir.y + 0.05) * 5.0, 2.0)) * 0.35;
+        // linear-light navy: #394065 floor → #474d6f walls → a touch lighter overhead
+        vec3 floorC = vec3(0.028, 0.032, 0.075);
+        vec3 wallC = vec3(0.06, 0.068, 0.15);
+        vec3 c = mix(floorC, wallC, smoothstep(0.15, 0.6, up));
+        c = mix(c, vec3(0.1, 0.1, 0.16), smoothstep(0.75, 1.0, up));
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -46,13 +47,12 @@ export function createFxEnvironment(renderer: THREE.WebGLRenderer): { texture: T
     disposables.push(geo, mat);
   };
 
-  panel(16, 9, '#fff3ec', 2.4, [0, 14, 3]); // big soft top
-  panel(7, 7, '#ffffff', 5.5, [-8, 7, 11], true); // key softbox, front upper-left
-  panel(3, 3, '#ffffff', 9, [6, 8, 12], true); // small catchlight, front upper-right
-  panel(4, 16, '#ff3d8f', 6, [-13, 1, -8]); // pink rim, back-left
-  panel(1.6, 14, '#fff6f2', 7, [12, 2, -7]); // white strip, back-right
-  panel(10, 4, '#f3dfc1', 1.3, [10, -4, 9]); // warm low fill
-  panel(24, 24, '#ff2e88', 0.22, [0, -14, 0]); // pink floor bounce
+  panel(14, 9, '#fff4e6', 2.6, [-5, 13, 5]); // big warm softbox, overhead-left (the key)
+  panel(6, 6, '#ffffff', 4.2, [-8, 6, 11], true); // its bright core, front-left → the classic balloon highlight
+  panel(2.6, 2.6, '#ffffff', 6, [7, 7, 12], true); // small catchlight, front-right
+  panel(1.6, 14, '#f3f1ec', 3.2, [12, 2, -7]); // neutral strip, back-right (edge definition, not coloured)
+  panel(14, 4, '#f0e2c8', 1.2, [3, -6, 9]); // low warm bounce from the paper
+  panel(24, 24, '#394065', 0.5, [0, -14, 0]); // the navy floor
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const rt = pmrem.fromScene(scene, 0.03);

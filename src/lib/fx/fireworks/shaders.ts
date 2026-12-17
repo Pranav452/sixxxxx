@@ -164,9 +164,10 @@ export const smokeVertex = /* glsl */ `
     float lt = age / life;
     float size = aPhys.z * (0.5 + 0.9 * sqrt(lt)) * length(modelMatrix[0].xyz) * uSizeScale;
     vA = smoothstep(0.0, 0.06, lt) * (1.0 - lt) * (1.0 - lt) * aFx.x;
-    // lit by the burst for a moment, then cools to a dusky plum haze
+    // lit by the burst for a moment, then cools to a pale haze a touch lighter than the navy sky
+    // (written straight to the sRGB canvas, so these are display values)
     float lit = exp(-age * aFx.y);
-    vColor = mix(vec3(0.12, 0.08, 0.105), aCol.rgb, lit);
+    vColor = mix(vec3(0.4, 0.42, 0.54), aCol.rgb, lit);
     vA *= 0.55 + 0.45 * lit;
     float a = aCol.w * 6.2831 + age * 0.15 * (fract(aCol.w * 7.0) - 0.5);
     mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));

@@ -5,19 +5,21 @@ import { clamp, rand, weighted } from '../core/random';
 import type { FxCommonOptions, FxQuality, FxSystem } from '../core/types';
 
 /**
- * Instanced confetti: paper & metallic-foil rectangles, circles, little hearts and curled
- * streamers. Two-sided shading, tumbling flutter with orientation-dependent drag.
+ * Instanced paper confetti in the scrapbook palette: matte paper rectangles, punched dots,
+ * little paper hearts and a few curled streamers, plus a pinch of gold foil. Two-sided shading,
+ * tumbling flutter with orientation-dependent drag.
  */
 
+/** matte paper: cream, cherry, kraft, a deeper wine and a dark navy (reads against the navy screen) */
 const PAPER: [string, number][] = [
-  ['#ff5fa2', 18], ['#ff2e88', 16], ['#ffd3e4', 14], ['#f6a9c9', 12], ['#0d0709', 10], ['#fff7f9', 9], ['#c2185b', 6],
+  ['#f4efea', 26], ['#8b1a1f', 24], ['#c2a97d', 18], ['#551116', 10], ['#2a2f4d', 9], ['#e9dcc8', 8],
 ];
-const FOIL: [string, number][] = [
-  ['#e8c48a', 34], ['#f4b5c4', 22], ['#ff79b0', 14], ['#f3dfc1', 16], ['#1a1014', 6],
-];
+/** foil: gold leaf only */
+const FOIL: [string, number][] = [['#c9a45c', 60], ['#e2c98f', 28], ['#a9813f', 12]];
+const FOIL_SHARE = 0.18;
 
 type Shape = 'rect' | 'circle' | 'heart' | 'streamer';
-const SHAPES: [Shape, number][] = [['rect', 56], ['circle', 16], ['heart', 14], ['streamer', 7]];
+const SHAPES: [Shape, number][] = [['rect', 58], ['circle', 18], ['heart', 16], ['streamer', 5]];
 
 const CAP: Record<FxQuality, number> = { high: 2600, medium: 1600, low: 800 };
 
@@ -122,14 +124,14 @@ export class ConfettiSystem implements FxSystem {
     this.reduced = !!opts.reducedMotion;
     const cap = CAP[this.quality];
 
-    this.paperMat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.7 });
+    this.paperMat = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.65 });
     this.foilMat = new THREE.MeshPhysicalMaterial({
-      roughness: 0.2,
+      roughness: 0.3,
       metalness: 1,
       side: THREE.DoubleSide,
-      clearcoat: 0.4,
-      clearcoatRoughness: 0.15,
-      envMapIntensity: 1.6,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 1.5,
     });
 
     const geo: Record<Shape, THREE.BufferGeometry> = {
@@ -145,9 +147,10 @@ export class ConfettiSystem implements FxSystem {
     const foilParams: FlutterParams = { gravity: 6.5, kN: 11, kT: 2.4, align: 8, spinDamp: 1.4, rampTime: 1, wind: 0.34, blastDrag: 0.8 };
     const streamerParams: FlutterParams = { gravity: 6.5, kN: 7.5, kT: 3, align: 3, spinDamp: 0.9, rampTime: 1, wind: 0.4, blastDrag: 0.75 };
 
+    const total = SHAPES.reduce((a, [, w]) => a + w, 0);
     for (const [shape, w] of SHAPES) {
       for (const foil of [false, true]) {
-        const share = (w / 93) * (foil ? 0.35 : 0.65);
+        const share = (w / total) * (foil ? FOIL_SHARE * 1.4 : 1 - FOIL_SHARE);
         const n = Math.max(24, Math.round(cap * share));
         const params = shape === 'streamer' ? streamerParams : foil ? foilParams : paperParams;
         const pool = new FlutterPool(geo[shape], foil ? this.foilMat : this.paperMat, n, { ...params });
@@ -170,12 +173,12 @@ export class ConfettiSystem implements FxSystem {
 
   private emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, sizeMul = 1, life = 16, rampTime?: number) {
     const shape = weighted(SHAPES);
-    const foil = Math.random() < 0.33;
+    const foil = shape !== 'heart' && Math.random() < FOIL_SHARE;
     const cands = this.pools.filter((p) => p.shape === shape && p.foil === foil);
     const p = cands[0];
     if (!p) return;
     _c.set(weighted(foil ? FOIL : PAPER));
-    if (!foil) _c.multiplyScalar(rand(0.85, 1.05));
+    if (!foil) _c.multiplyScalar(rand(0.86, 1.04));
     const base = shape === 'streamer' ? 0.22 : shape === 'heart' ? 0.14 : shape === 'circle' ? 0.115 : 0.15;
     p.pool.spawn({
       x, y, z, vx, vy, vz,

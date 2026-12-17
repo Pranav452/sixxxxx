@@ -2,17 +2,13 @@ import FxCanvas from '@/components/fx/FxCanvas';
 
 import LabIntro from './LabIntro';
 
+export const metadata = { title: 'Intro lab' };
+
+/** The envelope intro over a stand-in app screen (navy + a closed book that appears on hand-off). */
 export default function IntroLab() {
   return (
-    <main className="relative min-h-[200svh]">
+    <main className="relative h-svh overflow-hidden bg-[linear-gradient(180deg,#474d6f_0%,#394065_100%)]">
       <FxCanvas />
-      <section className="relative z-10 grid h-svh place-items-center px-6 text-center">
-        <div>
-          <p className="font-sans text-[11px] uppercase tracking-[0.5em] text-champagne/70">12 · 06 · 2026 — 12 · 12 · 2026</p>
-          <h1 className="mt-6 font-display text-5xl font-light tracking-wide text-blush md:text-7xl">Happy 6 Months</h1>
-          <p className="font-script text-[6rem] leading-none text-rose md:text-[10rem]">Mimus</p>
-        </div>
-      </section>
       <LabIntro />
     </main>
   );

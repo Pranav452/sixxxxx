@@ -8,16 +8,21 @@ import { bus, type FxEvent } from '@/lib/bus';
 import type { FxDirector } from '@/lib/fx/FxDirector';
 import { useSite } from '@/lib/store';
 
-const SOUNDS: SfxName[] = ['pop', 'boom', 'crackle', 'whoosh', 'slice', 'paper', 'seal', 'chime', 'sparkle', 'blow'];
+const SOUNDS: SfxName[] = ['pop', 'boom', 'crackle', 'whoosh', 'slice', 'paper', 'seal', 'chime', 'sparkle', 'blow', 'page'];
 
 function getFx(): FxDirector | undefined {
   return (window as unknown as { __fx?: FxDirector }).__fx;
 }
 
-export default function FxLab() {
+/**
+ * FX lab on the app screen: navy backdrop, a stand-in open book in the middle (the FX canvas sits
+ * behind it, as in the app), white pill controls.
+ *   ?auto=flowers|fireworks|balloons|confetti|cannons|celebrate|all  ·  ?reason=cake-cut
+ *   ?preview=flowers (atlas specimens)  ·  ?freeze=ms (stop time for a still)  ·  ?nobook=1
+ */
+export default function FxLab({ book: initialBook = true }: { book?: boolean }) {
   const [stats, setStats] = useState('');
-  const opened = useSite((s) => s.opened);
-  const introDone = useSite((s) => s.introDone);
+  const [book, setBook] = useState(initialBook);
   const muted = useSite((s) => s.muted);
 
   useEffect(() => {
@@ -28,7 +33,6 @@ export default function FxLab() {
     return () => window.clearInterval(id);
   }, []);
 
-  // ?auto=flowers|fireworks|balloons|confetti|cannons|celebrate|all  ·  ?preview=flowers  ·  ?freeze=ms
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
     const auto = qs.get('auto');
@@ -40,12 +44,14 @@ export default function FxLab() {
       window.clearInterval(id);
       if (!fx) return;
       if (preview === 'flowers') {
-        const g = fx.flowers.buildSpecimens(Number(qs.get('rx') ?? 0.55));
-        g.scale.setScalar(Number(qs.get('scale') ?? 1));
-        g.position.set(0, Number(qs.get('py') ?? -0.3), Number(qs.get('pz') ?? 0));
+        const g = fx.flowers.buildSpecimens();
+        g.scale.setScalar(Number(qs.get('scale') ?? 1.4));
+        g.position.set(0, Number(qs.get('py') ?? 0), Number(qs.get('pz') ?? 2));
         fx.scene.add(g);
+        fx.timeScale = 1;
       }
-      const W = window.innerWidth, H = window.innerHeight;
+      const W = window.innerWidth;
+      const H = window.innerHeight;
       const run = (e: FxEvent) => bus.emit(e);
       switch (auto) {
         case 'flowers':
@@ -82,70 +88,49 @@ export default function FxLab() {
     bus.emit(e);
   };
 
-  const btn =
-    'rounded-full border border-rose/30 bg-black/50 px-3.5 py-1.5 font-sans text-[11px] tracking-[0.14em] text-blush uppercase backdrop-blur hover:border-rose hover:text-white';
+  const pill =
+    'rounded-full bg-white px-3.5 py-1.5 font-ui text-[12px] font-semibold text-ink shadow-[0_4px_12px_rgba(15,18,36,0.3)] active:scale-95';
+  const ghost = 'rounded-full border border-white/60 px-3 py-1 font-ui text-[11px] font-semibold text-white/90 hover:bg-white/10';
 
   return (
-    <main className="relative min-h-[300vh] bg-ink">
+    <main className="relative h-svh overflow-hidden bg-[linear-gradient(180deg,#474d6f_0%,#394065_100%)]">
       <FxCanvas />
 
-      {/* mock hero, same shape as the real one */}
-      <section className="relative z-10 flex min-h-[100svh] flex-col items-center px-5 text-center">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_50%_32%,rgba(255,46,136,0.16),transparent_70%)]" />
-        <div className="relative mt-[clamp(7.5rem,15svh,10rem)] flex w-full flex-col items-center">
-          <p className="font-bodoni text-[11px] tracking-[0.32em] text-champagne/75">12 · 06 · 2026 — 12 · 12 · 2026</p>
-          <h1 data-fx-wreath className="relative mt-[clamp(1.6rem,4svh,2.6rem)]">
-            <span className="block font-display text-[clamp(1.75rem,5.4vw,5.1rem)] leading-[1.15] font-light tracking-[0.2em] text-blush uppercase">
-              Happy <span className="font-bodoni text-rose italic">6</span> Months
-            </span>
-            <span className="relative mt-[-0.12em] block px-[0.28em] py-[0.12em] font-script text-[clamp(7.4rem,19vw,17.5rem)] leading-[0.95] text-rose">
-              Mimus
-            </span>
-          </h1>
-          <p className="mt-6 max-w-[36rem] font-display text-xl text-blush/70 italic">
-            For my babydoll — six months of coincidences, adventures, garba nights and doing absolutely nothing together.
-          </p>
+      {book && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+          <div className="flex h-[62svh] max-h-[620px] shadow-[22px_36px_60px_-14px_rgba(18,21,40,0.55)]">
+            <div className="aspect-[2/3] h-full rounded-l-[14px] rounded-r-[2px] bg-paper" />
+            <div className="aspect-[2/3] h-full rounded-l-[2px] rounded-r-[14px] bg-paper-2" />
+          </div>
         </div>
-      </section>
-      <section className="relative z-10 mx-auto max-w-3xl px-6 py-40 font-display text-2xl leading-relaxed text-blush/60">
-        <p>Scroll test: the wreath should travel up with the hero and fade out.</p>
-      </section>
+      )}
 
-      {/* controls */}
-      <div data-fx-ignore className="fixed top-3 left-3 z-[90] flex max-w-[min(94vw,760px)] flex-wrap gap-1.5">
-        <button className={btn} onClick={() => emit({ type: 'flowers:burst', x: window.innerWidth / 2, y: window.innerHeight * 0.62 })}>
-          flowers
+      <div data-fx-ignore className="fixed top-3 left-3 z-[90] flex max-w-[min(94vw,780px)] flex-wrap gap-1.5">
+        <button className={pill} onClick={() => emit({ type: 'flowers:burst', x: window.innerWidth / 2, y: window.innerHeight * 0.62 })}>
+          petals
         </button>
-        <button className={btn} onClick={() => emit({ type: 'confetti:cannons' })}>
+        <button className={pill} onClick={() => emit({ type: 'confetti:cannons' })}>
           cannons
         </button>
-        <button className={btn} onClick={() => emit({ type: 'confetti:burst', x: window.innerWidth / 2, y: window.innerHeight / 2, count: 120 })}>
-          confetti burst
+        <button className={pill} onClick={() => emit({ type: 'confetti:burst', x: window.innerWidth / 2, y: window.innerHeight / 2, count: 120 })}>
+          confetti
         </button>
-        <button className={btn} onClick={() => emit({ type: 'fireworks:show' })}>
+        <button className={pill} onClick={() => emit({ type: 'fireworks:show' })}>
           fireworks
         </button>
-        <button className={btn} onClick={() => emit({ type: 'balloons:release', count: 12 })}>
+        <button className={pill} onClick={() => emit({ type: 'balloons:release', count: 12 })}>
           balloons
         </button>
         {(['cake-cut', 'candles-out', 'finale', 'manual'] as const).map((r) => (
-          <button key={r} className={btn} onClick={() => emit({ type: 'celebrate', reason: r })}>
+          <button key={r} className={pill} onClick={() => emit({ type: 'celebrate', reason: r })}>
             celebrate · {r}
           </button>
         ))}
-        <button
-          className={btn}
-          onClick={() => {
-            const s = useSite.getState();
-            if (!s.opened) s.setOpened(true);
-            else if (!s.introDone) s.setIntroDone(true);
-            else s.replay();
-          }}
-        >
-          store: {opened ? (introDone ? 'introDone' : 'opened') : 'closed'}
+        <button className={pill} onClick={() => setBook((b) => !b)}>
+          {book ? 'hide book' : 'show book'}
         </button>
         <button
-          className={btn}
+          className={pill}
           onClick={() => {
             const m = !useSite.getState().muted;
             useSite.getState().setMuted(m);
@@ -158,17 +143,17 @@ export default function FxLab() {
           {SOUNDS.map((n) => (
             <button
               key={n}
-              className={`${btn} border-gold/30 text-champagne`}
+              className={ghost}
               onClick={() => {
                 sfx.unlock();
                 sfx.play(n, n === 'boom' ? { distance: 0.4 } : undefined);
               }}
             >
-              sfx · {n}
+              {n}
             </button>
           ))}
         </div>
-        <p className="w-full font-mono text-[10px] text-blush/50">{stats}</p>
+        <p className="w-full font-mono text-[10px] text-white/55">{stats}</p>
       </div>
     </main>
   );

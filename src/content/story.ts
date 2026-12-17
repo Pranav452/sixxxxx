@@ -40,6 +40,27 @@ export interface Story {
   /** when it all started (IST) — drives the live counter */
   start: string;
   anniversary: string;
+  /** the app screen around the book (copies the Pinterest reference) */
+  book: {
+    title: string;
+    caption: string;
+    coverTitle: string;
+    coverSub: string;
+    backCover: string;
+  };
+  /** spread 1, left page: the opening handwritten letter */
+  letter: {
+    date: string;
+    greeting: string;
+    body: string[];
+    signoff: string;
+    name: string;
+  };
+  /** spread 2: one page each */
+  us: {
+    her: { initial: string; name: string; label: string; notes: string[] };
+    him: { initial: string; name: string; label: string; notes: string[] };
+  };
   envelope: {
     toLine: string;
     to: string;
@@ -81,6 +102,41 @@ export const story: Story = {
   from: 'Pranav',
   start: '2026-06-12T00:00:00+05:30',
   anniversary: '2026-12-12T00:00:00+05:30',
+
+  book: {
+    title: 'Love Story',
+    caption: 'pov: six months of us, in a scrapbook that feels like a dream ✨',
+    coverTitle: 'the story of us',
+    coverSub: 'Mimus & Pranav · 12.06.2026 — 12.12.2026',
+    backCover: 'made with love, for my babydoll · 12.12.2026',
+  },
+
+  letter: {
+    date: '12 December 2026',
+    greeting: 'My dear Mimus,',
+    body: [
+      'Six months, one hundred and eighty-three days, way too many coincidences — and every single moment with you has felt like magic.',
+      'So I made you this little book, so we can flip back through us whenever we want: Fanaswadi, the five days, the garba nights, Diwali, and all the days we did absolutely nothing together.',
+      "Here's to us, babydoll — and to the next sixty years.",
+    ],
+    signoff: 'Yours, always,',
+    name: 'Pranav',
+  },
+
+  us: {
+    her: {
+      initial: 'M',
+      name: 'Mimus',
+      label: 'my girlfriend',
+      notes: ['my babydoll', 'garba queen', 'exactly me, in a female body', 'makes doing nothing the best plan'],
+    },
+    him: {
+      initial: 'P',
+      name: 'Pranav',
+      label: 'your boyfriend',
+      notes: ['fell for you in Fanaswadi', "never thought he'd do a trip", 'will preserve us, no matter what'],
+    },
+  },
 
   envelope: {
     toLine: 'for my babydoll',
